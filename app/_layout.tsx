@@ -48,6 +48,7 @@ function AppShell() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="album" />
         <Stack.Screen name="artist" />
+        <Stack.Screen name="playlist" />
         <Stack.Screen
           name="player"
           options={{ presentation: 'modal', animation: 'slide_from_bottom' }}

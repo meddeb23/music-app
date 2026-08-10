@@ -16,6 +16,7 @@ import { LibraryStateView } from '../../src/features/library/LibraryStateView';
 import { SortMenu, sortLabel } from '../../src/features/library/SortMenu';
 import { TrackRow } from '../../src/features/library/TrackRow';
 import { TrackActionsSheet } from '../../src/features/player/TrackActionsSheet';
+import { AddToPlaylistSheet } from '../../src/features/playlists/AddToPlaylistSheet';
 import { useIsPlaying, useNowPlayingId } from '../../src/features/player/usePlayer';
 import { playerService } from '../../src/services/audio/PlayerService';
 import type { Track } from '../../src/types/track';
@@ -38,6 +39,8 @@ export default function SongsScreen() {
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
   /** Track whose long-press menu is open, or null. */
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
+  /** Tracks queued for the playlist picker, or null when it's closed. */
+  const [playlistTargets, setPlaylistTargets] = useState<Track[] | null>(null);
 
   const hasContent = status === 'ready' && tracks.length > 0;
 
@@ -137,7 +140,16 @@ export default function SongsScreen() {
         onClose={() => setSortMenuVisible(false)}
       />
 
-      <TrackActionsSheet track={actionTrack} onClose={() => setActionTrack(null)} />
+      <TrackActionsSheet
+        track={actionTrack}
+        onClose={() => setActionTrack(null)}
+        onAddToPlaylist={(track) => setPlaylistTargets([track])}
+      />
+
+      <AddToPlaylistSheet
+        tracks={playlistTargets}
+        onClose={() => setPlaylistTargets(null)}
+      />
     </View>
   );
 }

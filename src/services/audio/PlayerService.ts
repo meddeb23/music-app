@@ -11,6 +11,7 @@ import {
 import { Platform } from 'react-native';
 
 import type { Track } from '../../types/track';
+import { recordPlay } from '../db/playlistRepository';
 import {
   clearSavedPlayback,
   restorePlayback,
@@ -587,6 +588,11 @@ class PlayerService {
 
     player.replace({ uri: track.uri });
     this.publishLockScreenMetadata(track);
+
+    // Counted when playback *starts*, not when it finishes: a skipped track still
+    // says something about what the user reaches for. Only for real playback, so
+    // restoring a session paused at launch doesn't inflate the count.
+    if (autoPlay) void recordPlay(track.id);
 
     if (startAt > 0) {
       // Seeking straight after `replace` is safe: expo-audio queues the seek

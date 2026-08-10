@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { playerService } from '../../services/audio/PlayerService';
+import { isFavourite, toggleFavourite } from '../../services/db/playlistRepository';
 import { UNKNOWN_ARTIST, type Track } from '../../types/track';
 import { Artwork } from '../../ui/components/Artwork';
 import { useTheme, useThemedStyles, type Theme } from '../../ui/theme';
@@ -26,14 +28,36 @@ type Action = {
 export function TrackActionsSheet({
   track,
   onClose,
+  onAddToPlaylist,
 }: {
   /** The track to act on, or null to keep the sheet closed. */
   track: Track | null;
   onClose: () => void;
+  /**
+   * Asks the owning screen to open the playlist picker. Handled there rather than
+   * here because stacking one `Modal` inside another is unreliable on Android.
+   */
+  onAddToPlaylist?: (track: Track) => void;
 }) {
   const router = useRouter();
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
+  const [favourite, setFavourite] = useState(false);
+
+  // Read the favourite state when the sheet opens for a given track.
+  useEffect(() => {
+    if (!track) return;
+    let cancelled = false;
+
+    void (async () => {
+      const state = await isFavourite(track.id);
+      if (!cancelled) setFavourite(state);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [track]);
 
   // Hooks must run unconditionally, so bail out after them.
   if (!track) return null;
@@ -41,6 +65,27 @@ export function TrackActionsSheet({
   const close = () => onClose();
 
   const actions: Action[] = [
+    {
+      key: 'favourite',
+      label: favourite ? 'Remove from favourites' : 'Add to favourites',
+      icon: favourite ? 'heart-dislike' : 'heart',
+      run: () => {
+        // Flip locally for immediate feedback; the write can't meaningfully fail.
+        setFavourite(!favourite);
+        void toggleFavourite(track.id);
+        close();
+      },
+    },
+    {
+      key: 'addToPlaylist',
+      label: 'Add to playlist',
+      icon: 'add-circle',
+      available: Boolean(onAddToPlaylist),
+      run: () => {
+        close();
+        onAddToPlaylist?.(track);
+      },
+    },
     {
       key: 'playNext',
       label: 'Play next',

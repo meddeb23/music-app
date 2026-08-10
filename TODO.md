@@ -19,7 +19,8 @@ set of player controls.
 | **R2 — v0.2** | Real metadata & library | …see proper titles, artists, albums and album art; browse by album/artist |
 | **R3 — v0.4** | Queue & playback modes | …shuffle, repeat, and manage what plays next |
 | **R4 — v0.5** | Playlists | …build, edit, and play your own playlists |
-| **R5 — v0.6** | Search | …find any song, artist, album, or playlist instantly |
+| **R4.5 — v0.6** | Folder view | …browse by the folder structure already on your device |
+| **R5 — v0.7** | Search | …find any song, artist, album, or playlist instantly |
 | **R6 — v1.0** | Polish & ship | …install a signed build that's been through a real QA pass |
 
 ### Runtime: a development build is required — settled on device
@@ -335,35 +336,93 @@ Unplanned, added after R2 device testing.
 
 ### R3 exit criteria
 - [x] Typecheck, lint, 124 logic assertions (79 parser + 45 queue), Android bundle
-- [ ] ⏳ Shuffle covers every track once before repeating
-- [ ] ⏳ Kill the app mid-song → reopen → same track, position, and queue
-- [ ] ⏳ Repeat-one loops; manual next still escapes it
-- [ ] ⏳ Track transitions sound near-gapless
+- [x] Shuffle covers every track once before repeating — verified on device
+- [x] Kill the app mid-song → reopen → same track, position, and queue
+- [x] Repeat-one loops; manual next still escapes it
+- [x] Track transitions sound near-gapless
 
 ---
 
 # R4 — v0.5 · Playlists
 
-- [ ] Schema: `playlists`, `playlist_tracks`, `play_stats`
-- [ ] Create playlist (name, optional description)
-- [ ] Rename / delete with confirm
-- [ ] Add tracks: from long-press, from album, multi-select
-- [ ] Remove tracks
-- [ ] Manual drag-to-reorder, order persisted
-- [ ] Playlist detail: artwork mosaic, track count, total duration
-- [ ] Play / shuffle a whole playlist
-- [ ] Favourites / liked tracks
-- [ ] Auto playlists: Recently added, Most played, Recently played
-- [ ] **Playlists** tab
-- [ ] `.m3u` import / export *(optional)*
+**Status: code complete, unverified on hardware.** Pure JS — the schema migration
+runs inside the app, so no rebuild.
+
+### Schema (migration v3)
+- [x] `playlists`, `playlist_tracks`, `favourites`, `play_stats`
+- [x] **Fixed a data-loss trap before it could bite:** `upsertTracks` used
+      `INSERT OR REPLACE`, and `REPLACE` *deletes* the conflicting row before
+      inserting, which fires `ON DELETE CASCADE`. Since a rescan re-parses any file
+      whose mtime changed, every retagged track would have been silently stripped
+      out of the user's playlists, favourites, and play counts. Now a true
+      `ON CONFLICT … DO UPDATE`, which preserves row identity
+- [x] Favourites and play stats in their own tables, not columns on `tracks` — the
+      scanner owns that row, and user data must not ride along with it
+- [x] `playlist_tracks` keyed on a surrogate id, not `(playlist_id, position)`:
+      reorders rewrite positions wholesale and a composite key would collide
+      mid-update. A track may also legitimately appear twice in one playlist
+- [x] Positions kept dense on removal, so reads stay a plain `ORDER BY position`
+
+### Playlists
+- [x] Create, rename, delete (with confirmation), description support
+- [x] Add tracks from a track long-press, or the whole album / artist at once
+- [x] Remove tracks; reorder with an explicit edit mode
+- [x] Playlist detail: artwork, track count, total duration, Play, Shuffle
+- [x] Empty playlists still listed — `LEFT JOIN`, so one you just created doesn't vanish
+- [x] Playlists tab, ordered by most recently updated
+- [x] Custom dialogs for create/rename/confirm: `Alert.prompt` is iOS-only and
+      Android has no built-in text prompt at all
+- [ ] Drag-to-reorder — same native-module constraint as Up Next
+- [ ] Multi-select on the songs list — long-press and bulk add cover the common cases
+- [ ] `.m3u` import / export *(optional, unstarted)*
+
+### Favourites & stats
+- [x] Favourite toggle in the track menu and on Now Playing, applied optimistically
+- [x] Plays counted when a track *starts*, not finishes — a skip still signals taste
+- [x] Restoring a paused session at launch doesn't inflate play counts
+
+### Auto playlists
+- [x] Favourites, Recently added, Most played, Recently played
+- [x] Defined as data, so the tab and detail screen can't disagree about them
+- [x] One detail screen serves both kinds; editing affordances just don't render
+      for the derived ones
 
 ### R4 exit criteria
-- [ ] Create, populate, reorder, play, and delete a playlist end to end
-- [ ] Playlists survive a library rescan
+- [x] Typecheck, lint, 124 logic assertions, `expo-doctor` 20/20, Android bundle
+- [ ] ⏳ Create, populate, reorder, play, and delete a playlist end to end
+- [ ] ⏳ Playlists survive a library rescan *(the cascade fix above is what this tests)*
+- [ ] ⏳ Favourites persist and appear in the Favourites auto playlist
+- [ ] ⏳ Most played / Recently played fill in as you listen
 
 ---
 
-# R5 — v0.6 · Search
+# R4.5 — v0.6 · Folder view
+
+**Goal:** browse music by the folder structure that already exists on the device.
+Playlists are organisation the app invents; folders are organisation the user
+already made, and for a lot of libraries they *are* the real structure.
+
+- [ ] Derive each track's folder from its `uri` and store it as an indexed
+      `folder_path` column, so folders group with `GROUP BY` exactly like albums do
+- [ ] Backfill the column from the `uri` already in the database — no re-read of any
+      file, so existing libraries don't need a full rescan
+- [ ] **Handle `content://` URIs**, which carry no filesystem path. Needs checking on
+      device: if MediaStore hands those back, folder view needs a different source
+      (`MediaLibrary.getAssetInfoAsync` exposes `localUri`)
+- [ ] Folders tab: hierarchical browse (a folder tree), not a flat list of leaf dirs
+- [ ] Show track count and total duration per folder
+- [ ] Folder detail: track list, Play, Shuffle
+- [ ] Breadcrumb or back navigation up the tree
+- [ ] Treat a folder as a queue source ("Folder · /Music/Live sets")
+
+### R4.5 exit criteria
+- [ ] Folder tree matches what a file manager shows
+- [ ] Folders containing no music are not listed
+- [ ] Works for both `file://` and `content://` URIs, or the limitation is documented
+
+---
+
+# R5 — v0.7 · Search
 
 - [ ] Search bar with debounced input
 - [ ] Match across track title, artist, album, playlist name

@@ -64,6 +64,26 @@ export type Artist = {
   artworkUri: string | null;
 };
 
+/** A user-created playlist, with aggregates computed on read. */
+export type Playlist = {
+  id: number;
+  name: string;
+  description: string | null;
+  createdAt: number;
+  updatedAt: number;
+  trackCount: number;
+  /** Combined duration in seconds. */
+  totalDuration: number;
+  /** Cover from the first track that has one. */
+  artworkUri: string | null;
+};
+
+/**
+ * A playlist the app derives rather than one the user built. Distinguished from
+ * `Playlist` because it has no id and can't be edited.
+ */
+export type AutoPlaylistId = 'favourites' | 'recentlyAdded' | 'mostPlayed' | 'recentlyPlayed';
+
 /** Sort orders offered on the songs list. */
 export type TrackSort = 'title' | 'artist' | 'album' | 'dateAdded' | 'duration';
 

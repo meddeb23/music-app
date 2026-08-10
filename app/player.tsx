@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +20,7 @@ import {
   useShuffleEnabled,
 } from '../src/features/player/usePlayer';
 import { playerService } from '../src/services/audio/PlayerService';
+import { isFavourite, toggleFavourite } from '../src/services/db/playlistRepository';
 import { UNKNOWN_ARTIST } from '../src/types/track';
 import { Artwork } from '../src/ui/components/Artwork';
 import { SeekBar } from '../src/ui/components/SeekBar';
@@ -48,6 +49,23 @@ export default function NowPlayingScreen() {
   const orderIndex = useOrderIndex();
   const queueSource = useQueueSource();
   const insets = useSafeAreaInsets();
+
+  const [favourite, setFavourite] = useState(false);
+
+  // Re-read whenever the track changes, so the heart matches what's playing.
+  useEffect(() => {
+    if (!track) return;
+    let cancelled = false;
+
+    void (async () => {
+      const state = await isFavourite(track.id);
+      if (!cancelled) setFavourite(state);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [track]);
 
   const handleSeek = useCallback((seconds: number) => {
     void playerService.seekTo(seconds);
@@ -171,7 +189,8 @@ export default function NowPlayingScreen() {
             </Pressable>
           </View>
 
-          {/* Shuffle and repeat sit below the transport, as M3 secondary actions. */}
+          {/* Shuffle, favourite, and repeat sit below the transport as M3
+              secondary actions. */}
           <View style={styles.modeRow}>
             <Pressable
               onPress={() => playerService.toggleShuffle()}
@@ -189,6 +208,29 @@ export default function NowPlayingScreen() {
                 name="shuffle"
                 size={20}
                 color={shuffleEnabled ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                // Optimistic: reflect the tap immediately, then persist.
+                setFavourite((current) => !current);
+                void toggleFavourite(track.id);
+              }}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.modeButton,
+                favourite && styles.modeButtonActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={favourite ? 'Remove from favourites' : 'Add to favourites'}
+              accessibilityState={{ selected: favourite }}
+            >
+              <Ionicons
+                name={favourite ? 'heart' : 'heart-outline'}
+                size={20}
+                color={favourite ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
               />
             </Pressable>
 

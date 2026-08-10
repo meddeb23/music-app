@@ -71,6 +71,55 @@ const MIGRATIONS: Migration[] = [
        )`,
     ],
   },
+  {
+    version: 3,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS playlists (
+         id          INTEGER PRIMARY KEY AUTOINCREMENT,
+         name        TEXT NOT NULL,
+         description TEXT,
+         created_at  INTEGER NOT NULL,
+         updated_at  INTEGER NOT NULL
+       )`,
+      /*
+       * A surrogate key rather than (playlist_id, position): positions are
+       * rewritten wholesale on reorder, and a composite primary key on position
+       * would collide mid-update. A track may legitimately appear in a playlist
+       * more than once, so (playlist_id, track_id) is not unique either.
+       *
+       * ON DELETE CASCADE is safe now that `upsertTracks` does a true upsert —
+       * see the comment there. It only fires for genuinely deleted files.
+       */
+      `CREATE TABLE IF NOT EXISTS playlist_tracks (
+         id          INTEGER PRIMARY KEY AUTOINCREMENT,
+         playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+         track_id    TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+         position    INTEGER NOT NULL,
+         added_at    INTEGER NOT NULL
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_playlist_tracks_order
+         ON playlist_tracks (playlist_id, position)`,
+      `CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track
+         ON playlist_tracks (track_id)`,
+
+      /*
+       * Favourites and play stats live in their own tables rather than as columns
+       * on `tracks` for the same reason: a rescan rewrites track rows, and
+       * user-generated data must not ride along with scanner-owned data.
+       */
+      `CREATE TABLE IF NOT EXISTS favourites (
+         track_id TEXT PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+         added_at INTEGER NOT NULL
+       )`,
+      `CREATE TABLE IF NOT EXISTS play_stats (
+         track_id       TEXT PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+         play_count     INTEGER NOT NULL DEFAULT 0,
+         last_played_at INTEGER
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_play_stats_count ON play_stats (play_count DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_play_stats_recent ON play_stats (last_played_at DESC)`,
+    ],
+  },
 ];
 
 /** Schema version this build expects. Derived, so it can't drift. */

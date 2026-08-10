@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TrackRow } from '../src/features/library/TrackRow';
 import { TrackActionsSheet } from '../src/features/player/TrackActionsSheet';
+import { AddToPlaylistSheet } from '../src/features/playlists/AddToPlaylistSheet';
 import { useIsPlaying, useNowPlayingId } from '../src/features/player/usePlayer';
 import { playerService } from '../src/services/audio/PlayerService';
 import { getAlbumTracks } from '../src/services/db/trackRepository';
@@ -36,6 +37,8 @@ export default function AlbumScreen() {
   const [tracks, setTracks] = useState<Track[] | null>(null);
   /** Track whose long-press menu is open, or null. */
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
+  /** Tracks queued for the playlist picker, or null when it's closed. */
+  const [playlistTargets, setPlaylistTargets] = useState<Track[] | null>(null);
   const currentTrackId = useNowPlayingId();
   const isPlaying = useIsPlaying();
 
@@ -165,13 +168,35 @@ export default function AlbumScreen() {
                 >
                   <Ionicons name="shuffle" size={20} color={theme.colors.onSecondaryContainer} />
                 </Pressable>
+
+                <Pressable
+                  onPress={() => tracks && setPlaylistTargets(tracks)}
+                  style={({ pressed }) => [styles.shuffleButton, pressed && styles.playAllPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add all to a playlist"
+                >
+                  <Ionicons
+                    name="add"
+                    size={22}
+                    color={theme.colors.onSecondaryContainer}
+                  />
+                </Pressable>
               </View>
             </View>
           }
         />
       )}
 
-      <TrackActionsSheet track={actionTrack} onClose={() => setActionTrack(null)} />
+      <TrackActionsSheet
+        track={actionTrack}
+        onClose={() => setActionTrack(null)}
+        onAddToPlaylist={(track) => setPlaylistTargets([track])}
+      />
+
+      <AddToPlaylistSheet
+        tracks={playlistTargets}
+        onClose={() => setPlaylistTargets(null)}
+      />
     </View>
   );
 }

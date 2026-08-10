@@ -10,8 +10,11 @@ import { getDatabase, PARSER_VERSION } from './database';
  * and never see a query string.
  */
 
-/** Shape of a `tracks` row as SQLite returns it. */
-type TrackRow = {
+/**
+ * Shape of a `tracks` row as SQLite returns it.
+ * Exported so `playlistRepository` can reuse the same mapping.
+ */
+export type TrackRow = {
   id: string;
   uri: string;
   filename: string;
@@ -30,7 +33,8 @@ type TrackRow = {
   file_size: number;
 };
 
-function toTrack(row: TrackRow): Track {
+/** Maps a raw row to a `Track`. Exported for reuse by other repositories. */
+export function rowToTrack(row: TrackRow): Track {
   return {
     id: row.id,
     uri: row.uri,
@@ -61,7 +65,7 @@ export type TrackFingerprint = {
   parsedVersion: number;
 };
 
-const SELECT_COLUMNS = `id, uri, filename, title, artist, album, album_artist,
+export const SELECT_TRACK_COLUMNS = `id, uri, filename, title, artist, album, album_artist,
   track_number, disc_number, year, genre, duration, artwork_uri,
   creation_time, modification_time, file_size`;
 
@@ -79,9 +83,9 @@ const ORDER_BY: Record<TrackSort, string> = {
 export async function getAllTracks(sort: TrackSort = 'title'): Promise<Track[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT ${SELECT_COLUMNS} FROM tracks ORDER BY ${ORDER_BY[sort]}`,
+    `SELECT ${SELECT_TRACK_COLUMNS} FROM tracks ORDER BY ${ORDER_BY[sort]}`,
   );
-  return rows.map(toTrack);
+  return rows.map(rowToTrack);
 }
 
 /** Fingerprints for every known track, keyed by id. */
@@ -106,22 +110,47 @@ export async function getTrackFingerprints(): Promise<Map<string, TrackFingerpri
 }
 
 /**
- * Inserts or replaces tracks in one transaction.
+ * Inserts or updates tracks in one transaction.
  *
  * Batched because a scan can produce thousands of rows and committing each
  * individually is orders of magnitude slower. A prepared statement is reused
  * across the batch.
+ *
+ * **`ON CONFLICT … DO UPDATE`, never `INSERT OR REPLACE`.** `REPLACE` deletes the
+ * conflicting row before inserting the new one, which fires `ON DELETE CASCADE`
+ * on everything referencing it — playlist entries, favourites, play counts. Since
+ * a rescan re-parses any file whose mtime changed, `REPLACE` would silently strip
+ * retagged tracks out of the user's playlists. A true upsert leaves the row
+ * identity intact.
  */
 export async function upsertTracks(tracks: Track[]): Promise<void> {
   if (tracks.length === 0) return;
 
   const db = await getDatabase();
   const statement = await db.prepareAsync(
-    `INSERT OR REPLACE INTO tracks (
+    `INSERT INTO tracks (
        id, uri, filename, title, artist, album, album_artist,
        track_number, disc_number, year, genre, duration, artwork_uri,
        creation_time, modification_time, file_size, parsed_version, search_text
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       uri               = excluded.uri,
+       filename          = excluded.filename,
+       title             = excluded.title,
+       artist            = excluded.artist,
+       album             = excluded.album,
+       album_artist      = excluded.album_artist,
+       track_number      = excluded.track_number,
+       disc_number       = excluded.disc_number,
+       year              = excluded.year,
+       genre             = excluded.genre,
+       duration          = excluded.duration,
+       artwork_uri       = excluded.artwork_uri,
+       creation_time     = excluded.creation_time,
+       modification_time = excluded.modification_time,
+       file_size         = excluded.file_size,
+       parsed_version    = excluded.parsed_version,
+       search_text       = excluded.search_text`,
   );
 
   try {
@@ -273,25 +302,25 @@ export async function getAlbumTracks(
 ): Promise<Track[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT ${SELECT_COLUMNS} FROM tracks
+    `SELECT ${SELECT_TRACK_COLUMNS} FROM tracks
      WHERE LOWER(COALESCE(album, ?)) = LOWER(?)
        AND LOWER(COALESCE(album_artist, artist, ?)) = LOWER(?)
      ORDER BY disc_number ASC, track_number ASC, title COLLATE NOCASE ASC`,
     [UNKNOWN_ALBUM, album ?? UNKNOWN_ALBUM, UNKNOWN_ARTIST, albumArtist ?? UNKNOWN_ARTIST],
   );
-  return rows.map(toTrack);
+  return rows.map(rowToTrack);
 }
 
 /** Every track credited to one artist, grouped by album. */
 export async function getArtistTracks(name: string): Promise<Track[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT ${SELECT_COLUMNS} FROM tracks
+    `SELECT ${SELECT_TRACK_COLUMNS} FROM tracks
      WHERE LOWER(COALESCE(album_artist, artist, ?)) = LOWER(?)
      ORDER BY album COLLATE NOCASE ASC, disc_number ASC, track_number ASC`,
     [UNKNOWN_ARTIST, name],
   );
-  return rows.map(toTrack);
+  return rows.map(rowToTrack);
 }
 
 /**
@@ -312,10 +341,10 @@ export async function getTracksByIds(ids: string[]): Promise<Map<string, Track>>
     const chunk = ids.slice(i, i + CHUNK);
     const placeholders = chunk.map(() => '?').join(', ');
     const rows = await db.getAllAsync<TrackRow>(
-      `SELECT ${SELECT_COLUMNS} FROM tracks WHERE id IN (${placeholders})`,
+      `SELECT ${SELECT_TRACK_COLUMNS} FROM tracks WHERE id IN (${placeholders})`,
       chunk,
     );
-    for (const row of rows) found.set(row.id, toTrack(row));
+    for (const row of rows) found.set(row.id, rowToTrack(row));
   }
 
   return found;
