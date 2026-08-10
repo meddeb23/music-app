@@ -2,7 +2,12 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 
 import type { Track } from '../../types/track';
 import { titleFromFilename } from '../../utils/format';
-import { artworkKey, cacheArtwork, findCachedArtwork } from '../artwork/artworkCache';
+import {
+  artworkKey,
+  cacheArtwork,
+  findCachedArtwork,
+  pruneArtworkCache,
+} from '../artwork/artworkCache';
 import { PARSER_VERSION } from '../db/database';
 import {
   deleteTracksMissingFrom,
@@ -164,8 +169,9 @@ async function buildTrack(asset: MediaLibrary.Asset): Promise<Track> {
 
   if (metadata.artwork) {
     const key = artworkKey(albumArtist, album, asset.id);
-    // Another track from the same album may already have written this cover.
-    artworkUri = findCachedArtwork(key) ?? cacheArtwork(key, metadata.artwork);
+    // Another track from the same album may already have written this cover, in
+    // which case we skip the decode-and-resize entirely.
+    artworkUri = findCachedArtwork(key) ?? (await cacheArtwork(key, metadata.artwork));
   } else {
     // Even with no artwork in *this* file, a sibling track may have supplied the
     // album's cover already.
@@ -264,6 +270,10 @@ export async function scanLibrary(options: ScanOptions = {}): Promise<Track[]> {
 
   report('saving');
   if (pending.length > 0) await upsertTracks(pending);
+
+  // Covers are only ever added during a scan, so this is the one place the cache
+  // can grow — and therefore the only place it needs trimming.
+  if (parsed > 0) pruneArtworkCache();
 
   // Only reconcile deletions on a scan that ran to completion — a cancelled scan
   // has an incomplete id set and would delete tracks that still exist.

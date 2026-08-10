@@ -539,34 +539,70 @@ Requested outside the release plan.
 
 # R6 — v1.0 · Polish & ship
 
-### 6.1 Playback polish
-- [x] Lock-screen controls verified end to end *(artwork still pending R2)*
-- [ ] Feed R2's artwork into the lock screen
-- [ ] Headset & Bluetooth button handling checked (media-session behaviour)
-- [ ] **Audio focus:** confirm a well-behaved app (YouTube/Spotify) pauses us; if not,
-      diagnose via logcat. See Known project debt for what's already been ruled out
-- [ ] Interruption handling: incoming call
+### Release engineering
+- [x] **Release signing fixed.** The Expo template signed `release` with the *debug*
+      keystore — an APK that installs but can never be updated by a properly signed
+      one. Now a real 2048-bit RSA upload key, valid ~27 years
+- [x] Keystore in `~/.android-keystores/` (mode 600) and credentials in
+      `~/.gradle/gradle.properties` (mode 600) — **both outside the repository**, so no
+      secret is committed or printed
+- [x] `plugins/withReleaseSigning.js` injects the signing config at prebuild.
+      A plugin rather than a hand edit because `android/` is regenerated, and a manual
+      change would be silently reverted — putting debug signing back into a release
+      build with no warning
+- [x] Missing credentials degrade to debug signing **with a loud Gradle warning**
+      rather than failing, so a contributor without the key can still build
+- [x] The plugin throws if the template's layout changes, rather than silently
+      leaving debug signing in place
+- [x] `npm run build:apk` / `build:aab`; version 1.0.0, versionCode 1
 
-### 6.2 Quality
-- [ ] Performance pass on a 1000+ track library: scroll, scan, search
-- [ ] Re-evaluate `FlashList` if `FlatList` can't hold 60fps — it needs a dev build,
-      so this is the one thing that could still cost us Expo Go
-- [ ] Memory check across long playback sessions
-- [ ] Unit tests: tag parser, queue logic, shuffle, search ranking, `format` utils
-- [ ] Manual QA: interruptions, backgrounding, screen-off playback
-- [ ] Accessibility: control labels, touch targets, font scaling
-- [ ] Light theme + follows system
-- [ ] Error states throughout
+### Performance
+- [x] Artwork downscaled to 512px on extraction (`expo-image-manipulator`) — a 3000px
+      embedded scan decoded to full size is ~40× the memory it needs
+- [x] Total artwork cache capped at 96 MB, oldest-first eviction, pruned after any
+      scan that parsed something
+- [x] Resize failure keeps the original cover rather than losing artwork
+- [x] Temporary source file written outside the cache directory, so a failed resize
+      can't leave a half-written file that later looks like a valid cover
 
-### 6.3 Release
-- [x] `app.json`: package name, scheme, dark UI style, adaptive icon, plugin config,
-      audited Android permission set
-- [x] `eas.json` with `development` / `preview` / `production` profiles
-- [ ] App icon and splash artwork (still the Expo template defaults)
-- [ ] EAS Build configured (`eas.json`) — preview + production profiles
-- [ ] Signed APK / AAB
-- [ ] Smoke-test the release build on a real device
-- [ ] `README.md`: setup, run, build instructions
+### Accessibility
+- [x] **Row heights scale with the OS font scale** (clamped to 1.6×). This matters
+      because `getItemLayout` requires a known row height, so rows can't just grow —
+      large system text would have clipped
+- [x] `maxFontSizeMultiplier` on those rows, matching the clamp, so text stays inside
+      the reserved height
+- [x] Accessibility labels, roles, and states throughout; `accessibilityHint` on
+      long-pressable rows
+- [x] Reduce-motion honoured by the splash animation
+- [x] Touch targets padded or given `hitSlop` to reach ~48dp
+
+### Documentation
+- [x] `README.md`: features, requirements, dev loop, checks, release build, module
+      map, the decisions worth knowing before changing things, known issues
+
+### Quality
+- [x] 230 logic assertions across four suites, all runnable without a device
+- [x] Typecheck, lint, `expo-doctor` 20/20
+
+### Deferred past v1.0
+- [ ] **Audio focus:** apps that don't request focus (Instagram) play over us. Needs
+      one device test — if YouTube/Spotify *do* pause us, focus works and there's
+      nothing to fix. See Known project debt
+- [ ] Light mode — deliberately out of v1.0; the token system has the shape it fills
+- [ ] Headset / Bluetooth button handling unverified
+- [ ] Drag-to-reorder (needs `reanimated` + `gesture-handler`)
+- [ ] `FlashList` if profiling ever demands it (needs a native module)
+- [ ] Ogg artwork (base64 `METADATA_BLOCK_PICTURE`)
+- [ ] Folder-artwork fallback (`cover.jpg` beside the track)
+- [ ] `.m3u` import/export
+- [ ] Multi-select on the songs list
+- [ ] Memory profiling over long sessions on a real device
+
+### R6 exit criteria
+- [x] Signed release APK produced and verified as signed with the upload key
+- [ ] ⏳ Release build smoke-tested on device — **minified with ProGuard, unlike every
+      build so far**, so this is the one that could differ
+- [ ] ⏳ Scroll and scan performance on a 1000+ track library
 
 ---
 

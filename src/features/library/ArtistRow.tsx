@@ -4,7 +4,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Artist } from '../../types/track';
 import { Artwork } from '../../ui/components/Artwork';
-import { ROW_HEIGHT, useTheme, useThemedStyles, type Theme } from '../../ui/theme';
+import {
+  MAX_FONT_MULTIPLIER,
+  ROW_HEIGHT,
+  useTheme,
+  useThemedStyles,
+  type Theme,
+} from '../../ui/theme';
 
 const ARTWORK_SIZE = 48;
 
@@ -36,10 +42,10 @@ export const ArtistRow = memo(function ArtistRow({
       <Artwork size={ARTWORK_SIZE} uri={artist.artworkUri} seed={artist.name} circular />
 
       <View style={styles.text}>
-        <Text numberOfLines={1} style={styles.name}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_MULTIPLIER} style={styles.name}>
           {artist.name}
         </Text>
-        <Text numberOfLines={1} style={styles.meta}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_MULTIPLIER} style={styles.meta}>
           {albumLabel} · {trackLabel}
         </Text>
       </View>

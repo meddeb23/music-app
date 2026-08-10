@@ -5,7 +5,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { playerService } from '../../services/audio/PlayerService';
 import { UNKNOWN_ARTIST } from '../../types/track';
 import { Artwork } from '../../ui/components/Artwork';
-import { MINI_PLAYER_HEIGHT, useTheme, useThemedStyles, type Theme } from '../../ui/theme';
+import {
+  MAX_FONT_MULTIPLIER,
+  MINI_PLAYER_HEIGHT,
+  useTheme,
+  useThemedStyles,
+  type Theme,
+} from '../../ui/theme';
 import {
   useHasNext,
   useIsPlaying,
@@ -51,10 +57,14 @@ export function MiniPlayer() {
         <Artwork size={ARTWORK_SIZE} uri={track.artworkUri} seed={track.id} />
 
         <View style={styles.text}>
-          <Text numberOfLines={1} style={styles.title}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_MULTIPLIER} style={styles.title}>
             {track.title}
           </Text>
-          <Text numberOfLines={1} style={styles.subtitle}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MAX_FONT_MULTIPLIER}
+            style={styles.subtitle}
+          >
             {track.artist ?? UNKNOWN_ARTIST}
           </Text>
         </View>

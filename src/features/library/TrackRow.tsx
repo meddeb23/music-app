@@ -4,7 +4,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { UNKNOWN_ARTIST, type Track } from '../../types/track';
 import { Artwork } from '../../ui/components/Artwork';
-import { ROW_HEIGHT, useTheme, useThemedStyles, type Theme } from '../../ui/theme';
+import {
+  MAX_FONT_MULTIPLIER,
+  ROW_HEIGHT,
+  useTheme,
+  useThemedStyles,
+  type Theme,
+} from '../../ui/theme';
 import { formatDuration } from '../../utils/format';
 
 const ARTWORK_SIZE = 46;
@@ -71,10 +77,14 @@ export const TrackRow = memo(function TrackRow({
       )}
 
       <View style={styles.text}>
-        <Text numberOfLines={1} style={[styles.title, isCurrent && styles.textCurrent]}>
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={MAX_FONT_MULTIPLIER}
+          style={[styles.title, isCurrent && styles.textCurrent]}
+        >
           {track.title}
         </Text>
-        <Text numberOfLines={1} style={styles.subtitle}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_MULTIPLIER} style={styles.subtitle}>
           {subtitle}
         </Text>
       </View>

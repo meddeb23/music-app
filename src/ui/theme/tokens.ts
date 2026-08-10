@@ -1,3 +1,5 @@
+import { PixelRatio } from 'react-native';
+
 /**
  * Material 3 design tokens.
  *
@@ -101,17 +103,37 @@ export const spacing = {
   xxl: 32,
 } as const;
 
+/**
+ * The OS font scale, clamped.
+ *
+ * Row heights are multiplied by this so that a user with large system text gets
+ * taller rows rather than clipped ones. That matters specifically because the
+ * songs list uses `getItemLayout` for scroll performance, which requires the row
+ * height to be known up front — so it can't simply be left to grow naturally.
+ *
+ * Clamped at 1.6 because beyond that a two-line row becomes so tall that only two
+ * or three fit on screen; the accompanying `maxFontSizeMultiplier` on those labels
+ * keeps the text inside the height reserved here.
+ *
+ * Read once at module load. Changing the system font size restarts the activity,
+ * so there's no live-update case to handle.
+ */
+export const FONT_SCALE = Math.min(Math.max(PixelRatio.getFontScale(), 1), 1.6);
+
+/** Cap applied to scalable text, matching the row-height clamp above. */
+export const MAX_FONT_MULTIPLIER = 1.6;
+
 /** Height of the mini player, so lists can pad their content past it. */
-export const MINI_PLAYER_HEIGHT = 68;
+export const MINI_PLAYER_HEIGHT = Math.round(68 * FONT_SCALE);
 
 /**
  * Height of the tab bar excluding the safe-area inset. Shared so the globally
  * positioned mini player can sit exactly on top of it.
  */
-export const TAB_BAR_HEIGHT = 64;
+export const TAB_BAR_HEIGHT = Math.round(64 * FONT_SCALE);
 
-/** Fixed songs-list row height — lets FlatList use getItemLayout. */
-export const ROW_HEIGHT = 64;
+/** Songs-list row height — fixed per launch, so FlatList can use getItemLayout. */
+export const ROW_HEIGHT = Math.round(64 * FONT_SCALE);
 
 /** A palette the user can pick in settings. */
 export type Palette = {

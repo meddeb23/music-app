@@ -15,6 +15,8 @@ export {
 export { DEFAULT_PALETTE_ID, PALETTES, getPalette } from './palettes';
 
 export {
+  FONT_SCALE,
+  MAX_FONT_MULTIPLIER,
   MINI_PLAYER_HEIGHT,
   ROW_HEIGHT,
   TAB_BAR_HEIGHT,

@@ -1,6 +1,6 @@
 {
   "name": "music-app",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -11,6 +11,7 @@
     "expo-dev-client": "~57.0.11",
     "expo-file-system": "~57.0.2",
     "expo-font": "^57.0.1",
+    "expo-image-manipulator": "~57.0.9",
     "expo-linking": "~57.0.5",
     "expo-media-library": "~57.0.3",
     "expo-router": "~57.0.12",
@@ -42,7 +43,9 @@
     "verify:queue": "tsc src/services/audio/queue.ts --ignoreConfig --outDir .tmp/queue --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-queue.mjs .tmp/queue",
     "verify": "npm run verify:parsers && npm run verify:queue && npm run verify:folders && npm run verify:search",
     "verify:folders": "tsc src/utils/path.ts src/features/folders/folderTree.ts --ignoreConfig --outDir .tmp/folders --module commonjs --target es2022 --skipLibCheck --strict --rootDir src && node scripts/verify-folders.mjs .tmp/folders",
-    "verify:search": "tsc src/utils/search.ts --ignoreConfig --outDir .tmp/search --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-search.mjs .tmp/search"
+    "verify:search": "tsc src/utils/search.ts --ignoreConfig --outDir .tmp/search --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-search.mjs .tmp/search",
+    "build:apk": "cd android && ./gradlew assembleRelease",
+    "build:aab": "cd android && ./gradlew bundleRelease"
   },
   "private": true
 }
