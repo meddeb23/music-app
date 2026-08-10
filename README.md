@@ -18,10 +18,10 @@ Licensed MIT — see `LICENSE`.
   artist, track/disc number, year, genre) and embedded cover art
 - **Browse** by song, album, artist, folder, or playlist
 - **Playback** — background audio, lock-screen and notification controls with
-  artwork, seek, shuffle, three repeat modes, an editable up-next queue, and
+  artwork, seek, shuffle, three repeat modes, a drag-to-reorder up-next queue, and
   near-gapless transitions
-- **Playlists** — create, edit, reorder, plus favourites and four auto playlists
-  (Recently added, Most played, Recently played, Favourites)
+- **Playlists** — create, edit, drag-to-reorder, plus favourites and four auto
+  playlists (Recently added, Most played, Recently played, Favourites)
 - **Search** across songs, albums, artists, playlists, and folders —
   accent-insensitive, multi-word
 - **Five dark themes**, switchable in Settings
@@ -149,8 +149,12 @@ Decisions worth knowing before changing things:
   `tracks`, `playlists`, `favourites`, `play_stats`, and `settings` are tables.
 - **Pure logic lives in its own modules** (`queue.ts`, `folderTree.ts`,
   `search.ts`, the parsers) precisely so it can be tested without a device.
-- No `reanimated`, `gesture-handler`, `FlashList`, or `AsyncStorage` — each would
-  add a native module for something achievable without one.
+- **Native modules are added only when the feature genuinely needs one.** No
+  `FlashList` (fixed-height rows plus `getItemLayout` suffice) and no
+  `AsyncStorage` (settings live in SQLite, which is already present).
+  `reanimated` + `gesture-handler` *were* avoided on that basis until
+  drag-to-reorder arrived — there is no way to do a real drag gesture without
+  them, so the trade changed and they went in.
 
 ## Known issues
 

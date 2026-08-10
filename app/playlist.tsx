@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import ReorderableList, {
+  type ReorderableListReorderEvent,
+} from 'react-native-reorderable-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TrackRow } from '../src/features/library/TrackRow';
@@ -19,8 +22,9 @@ import {
   removeTrackAtPosition,
   renamePlaylist,
 } from '../src/services/db/playlistRepository';
-import type { Playlist, Track } from '../src/types/track';
+import { UNKNOWN_ARTIST, type Playlist, type Track } from '../src/types/track';
 import { Artwork } from '../src/ui/components/Artwork';
+import { DragHandle, reorderAccessibility } from '../src/ui/components/DragHandle';
 import { StateView } from '../src/ui/components/StateView';
 import { MINI_PLAYER_HEIGHT, useTheme, useThemedStyles, type Theme } from '../src/ui/theme';
 import { formatDuration } from '../src/utils/format';
@@ -138,15 +142,37 @@ export default function PlaylistScreen() {
     [load, playlistId],
   );
 
+  /**
+   * Reorders optimistically, then persists.
+   *
+   * The local update matters: these tracks come from a database query, so waiting
+   * for the write and re-read would let the dragged row snap back to its old
+   * position for a frame before reappearing where it was dropped.
+   *
+   * On failure the list is reloaded, which resets it to the stored truth rather
+   * than leaving the UI claiming an order the database doesn't have.
+   */
   const handleMove = useCallback(
     (from: number, to: number) => {
-      if (playlistId === null) return;
+      if (playlistId === null || tracks === null) return;
+      if (from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) {
+        return;
+      }
+
+      const next = [...tracks];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved!);
+      setTracks(next);
+
       void (async () => {
-        await movePlaylistTrack(playlistId, from, to);
-        await load();
+        try {
+          await movePlaylistTrack(playlistId, from, to);
+        } catch {
+          await load();
+        }
       })();
     },
-    [load, playlistId],
+    [load, playlistId, tracks],
   );
 
   const totalDuration = (tracks ?? []).reduce((sum, track) => sum + track.duration, 0);
@@ -191,16 +217,21 @@ export default function PlaylistScreen() {
           <ActivityIndicator color={theme.colors.primary} />
         </View>
       ) : (
-        <FlatList
+        <ReorderableList
           data={tracks}
           keyExtractor={(track, index) => `${track.id}:${index}`}
+          onReorder={({ from, to }: ReorderableListReorderEvent) => handleMove(from, to)}
+          // Only draggable in edit mode; otherwise a stray long press on a row
+          // would start a drag instead of opening the track actions menu.
+          dragEnabled={isEditing}
+          autoscrollThreshold={0.15}
+          autoscrollSpeedScale={1.2}
           renderItem={({ item, index }) =>
             isEditing ? (
               <EditableRow
                 track={item}
                 index={index}
-                isFirst={index === 0}
-                isLast={index === count - 1}
+                count={count}
                 onMove={handleMove}
                 onRemove={handleRemove}
               />
@@ -304,7 +335,7 @@ export default function PlaylistScreen() {
 
               {isEditing ? (
                 <Text style={styles.editingHint}>
-                  Use the arrows to reorder, or ✕ to remove a track.
+                  Hold the grip to drag a track, or ✕ to remove it.
                 </Text>
               ) : null}
             </View>
@@ -377,15 +408,13 @@ export default function PlaylistScreen() {
 function EditableRow({
   track,
   index,
-  isFirst,
-  isLast,
+  count,
   onMove,
   onRemove,
 }: {
   track: Track;
   index: number;
-  isFirst: boolean;
-  isLast: boolean;
+  count: number;
   onMove: (from: number, to: number) => void;
   onRemove: (position: number) => void;
 }) {
@@ -393,7 +422,14 @@ function EditableRow({
   const styles = useThemedStyles(createStyles);
 
   return (
-    <View style={styles.editRow}>
+    <View
+      style={styles.editRow}
+      // Dragging can't be performed by assistive tech, so the row also offers
+      // explicit move actions.
+      {...reorderAccessibility({ index, count, onMove })}
+    >
+      <DragHandle label={track.title} />
+
       <Artwork size={40} uri={track.artworkUri} seed={track.id} />
 
       <View style={styles.editText}>
@@ -401,39 +437,9 @@ function EditableRow({
           {track.title}
         </Text>
         <Text numberOfLines={1} style={styles.editArtist}>
-          {track.artist ?? 'Unknown artist'}
+          {track.artist ?? UNKNOWN_ARTIST}
         </Text>
       </View>
-
-      <Pressable
-        onPress={() => onMove(index, index - 1)}
-        disabled={isFirst}
-        hitSlop={8}
-        style={styles.editAction}
-        accessibilityRole="button"
-        accessibilityLabel={`Move ${track.title} up`}
-      >
-        <Ionicons
-          name="chevron-up"
-          size={18}
-          color={isFirst ? theme.colors.onSurfaceFaint : theme.colors.onSurfaceVariant}
-        />
-      </Pressable>
-
-      <Pressable
-        onPress={() => onMove(index, index + 1)}
-        disabled={isLast}
-        hitSlop={8}
-        style={styles.editAction}
-        accessibilityRole="button"
-        accessibilityLabel={`Move ${track.title} down`}
-      >
-        <Ionicons
-          name="chevron-down"
-          size={18}
-          color={isLast ? theme.colors.onSurfaceFaint : theme.colors.onSurfaceVariant}
-        />
-      </Pressable>
 
       <Pressable
         onPress={() => onRemove(index)}
@@ -582,9 +588,11 @@ const createStyles = (theme: Theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: theme.spacing.md,
-      paddingLeft: theme.spacing.lg,
       paddingRight: theme.spacing.sm,
       paddingVertical: theme.spacing.sm,
+      // A dragged row floats above its neighbours, so it can't inherit the
+      // screen background — it needs its own or the rows below show through.
+      backgroundColor: theme.colors.surfaceContainerLowest,
     },
     editText: {
       flex: 1,

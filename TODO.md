@@ -311,8 +311,9 @@ Unplanned, added after R2 device testing.
 - [x] Up Next screen: jump, remove, reorder, clear
 - [x] Removing the playing track loads what slid into its place, preserving
       play/pause state
-- [ ] Drag-to-reorder — needs `reanimated` + `gesture-handler`, both native modules.
-      Explicit move-up/down controls instead, so R3 stays rebuild-free
+- [x] Drag-to-reorder — added post-1.0 once the rebuild-free constraint no longer
+      applied. The move-up/down buttons became `accessibilityActions` instead of
+      visible controls
 
 ### Entry points
 - [x] Shuffle-all on Songs, Album detail, and Artist detail
@@ -372,7 +373,7 @@ runs inside the app, so no rebuild.
 - [x] Playlists tab, ordered by most recently updated
 - [x] Custom dialogs for create/rename/confirm: `Alert.prompt` is iOS-only and
       Android has no built-in text prompt at all
-- [ ] Drag-to-reorder — same native-module constraint as Up Next
+- [x] Drag-to-reorder — added post-1.0, see R6's deferred list
 - [ ] Multi-select on the songs list — long-press and bulk add cover the common cases
 - [ ] `.m3u` import / export *(optional, unstarted)*
 
@@ -590,7 +591,14 @@ Requested outside the release plan.
       nothing to fix. See Known project debt
 - [ ] Light mode — deliberately out of v1.0; the token system has the shape it fills
 - [ ] Headset / Bluetooth button handling unverified
-- [ ] Drag-to-reorder (needs `reanimated` + `gesture-handler`)
+- [x] **Drag-to-reorder — done.** Reverses the earlier "no native animation modules"
+      decision, deliberately: a real drag gesture cannot be built without
+      `reanimated` + `gesture-handler`, so the trade that justified avoiding them no
+      longer held. Added `react-native-reorderable-list` on top (pure JS, no third
+      native module), in both the Up Next queue and playlist edit mode.
+      *Accessibility:* dragging is impossible for screen-reader users and hard with
+      limited motor control, so every reorderable row also exposes
+      `accessibilityActions` for Move up / Move down
 - [ ] `FlashList` if profiling ever demands it (needs a native module)
 - [ ] Ogg artwork (base64 `METADATA_BLOCK_PICTURE`)
 - [ ] Folder-artwork fallback (`cover.jpg` beside the track)

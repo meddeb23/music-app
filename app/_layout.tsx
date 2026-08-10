@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LibraryProvider } from '../src/features/library/LibraryProvider';
@@ -23,16 +25,25 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      {/* Theme wraps the library so every screen and state view can read tokens. */}
-      <ThemeProvider>
-        <LibraryProvider>
-          <AppShell />
-        </LibraryProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    // Required by react-native-gesture-handler, which the drag-to-reorder lists
+    // depend on. It has to be the outermost view or gestures inside it never
+    // receive touches.
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        {/* Theme wraps the library so every screen and state view can read tokens. */}
+        <ThemeProvider>
+          <LibraryProvider>
+            <AppShell />
+          </LibraryProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
 
 /**
  * Split from `RootLayout` because it needs `useTheme()`, which is only available

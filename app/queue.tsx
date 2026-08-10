@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import ReorderableList, {
+  type ReorderableListReorderEvent,
+} from 'react-native-reorderable-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -13,17 +16,17 @@ import {
 import { playerService } from '../src/services/audio/PlayerService';
 import { UNKNOWN_ARTIST, type Track } from '../src/types/track';
 import { Artwork } from '../src/ui/components/Artwork';
+import { DragHandle, reorderAccessibility } from '../src/ui/components/DragHandle';
 import { StateView } from '../src/ui/components/StateView';
-import { useTheme, useThemedStyles, type Theme } from '../src/ui/theme';
+import { MAX_FONT_MULTIPLIER, useTheme, useThemedStyles, type Theme } from '../src/ui/theme';
 import { formatDuration } from '../src/utils/format';
 
 /**
- * Up Next — the play order, with the ability to jump, remove, and reorder.
+ * Up Next — the play order, with drag-to-reorder, jump, and remove.
  *
- * Reordering is done with explicit move controls rather than drag-and-drop:
- * every RN drag library needs `react-native-reanimated` and
- * `react-native-gesture-handler`, both native modules, which would force a new
- * build. Dragging is a worthwhile refinement once a rebuild is happening anyway.
+ * Reordering writes straight through to `PlayerService`, whose `moveInQueue`
+ * keeps whatever is playing current regardless of where it lands. There's no
+ * local copy of the order to keep in sync.
  */
 export default function QueueScreen() {
   const insets = useSafeAreaInsets();
@@ -41,18 +44,26 @@ export default function QueueScreen() {
     .slice(orderIndex + 1)
     .reduce((sum, track) => sum + track.duration, 0);
 
+  const handleMove = useCallback((from: number, to: number) => {
+    playerService.moveInQueue(from, to);
+  }, []);
+
+  const handleReorder = useCallback(({ from, to }: ReorderableListReorderEvent) => {
+    playerService.moveInQueue(from, to);
+  }, []);
+
   const renderItem = useCallback(
     ({ item, index }: { item: Track; index: number }) => (
       <QueueRow
         track={item}
         index={index}
+        count={tracks.length}
         isCurrent={index === orderIndex}
         isPlaying={isPlaying}
-        isFirst={index === 0}
-        isLast={index === tracks.length - 1}
+        onMove={handleMove}
       />
     ),
-    [isPlaying, orderIndex, tracks.length],
+    [handleMove, isPlaying, orderIndex, tracks.length],
   );
 
   return (
@@ -101,19 +112,22 @@ export default function QueueScreen() {
           onAction={() => router.back()}
         />
       ) : (
-        <FlatList
+        <ReorderableList
           data={tracks}
           keyExtractor={(track, index) => `${track.id}:${index}`}
           renderItem={renderItem}
+          onReorder={handleReorder}
           contentContainerStyle={{ paddingBottom: insets.bottom + theme.spacing.xxl }}
+          // Autoscroll when a dragged row nears either end, so a long queue can be
+          // reordered without repeatedly dropping and re-grabbing.
+          autoscrollThreshold={0.15}
+          autoscrollSpeedScale={1.2}
           ListHeaderComponent={
             <Text style={styles.summary}>
               {remaining} {remaining === 1 ? 'track' : 'tracks'} left ·{' '}
-              {formatDuration(remainingDuration)}
+              {formatDuration(remainingDuration)} · hold the grip to reorder
             </Text>
           }
-          initialNumToRender={14}
-          removeClippedSubviews
         />
       )}
     </View>
@@ -123,29 +137,35 @@ export default function QueueScreen() {
 /**
  * One entry in the queue.
  *
- * Not memoised: rows depend on their neighbours (first/last disable the move
- * controls) and the list is short enough that it doesn't matter.
+ * Not memoised: rows depend on their index and on the list length, and the queue
+ * is short enough that it doesn't matter.
  */
 function QueueRow({
   track,
   index,
+  count,
   isCurrent,
   isPlaying,
-  isFirst,
-  isLast,
+  onMove,
 }: {
   track: Track;
   index: number;
+  count: number;
   isCurrent: boolean;
   isPlaying: boolean;
-  isFirst: boolean;
-  isLast: boolean;
+  onMove: (from: number, to: number) => void;
 }) {
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
-    <View style={[styles.row, isCurrent && styles.rowCurrent]}>
+    <View
+      style={[styles.row, isCurrent && styles.rowCurrent]}
+      // Lets assistive tech reorder without dragging, which it cannot do.
+      {...reorderAccessibility({ index, count, onMove })}
+    >
+      <DragHandle label={track.title} />
+
       <Pressable
         style={styles.rowMain}
         onPress={() => void playerService.jumpTo(index)}
@@ -156,10 +176,18 @@ function QueueRow({
         <Artwork size={40} uri={track.artworkUri} seed={track.id} />
 
         <View style={styles.rowText}>
-          <Text numberOfLines={1} style={[styles.rowTitle, isCurrent && styles.rowTitleCurrent]}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MAX_FONT_MULTIPLIER}
+            style={[styles.rowTitle, isCurrent && styles.rowTitleCurrent]}
+          >
             {track.title}
           </Text>
-          <Text numberOfLines={1} style={styles.rowArtist}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MAX_FONT_MULTIPLIER}
+            style={styles.rowArtist}
+          >
             {track.artist ?? UNKNOWN_ARTIST}
           </Text>
         </View>
@@ -173,47 +201,15 @@ function QueueRow({
         ) : null}
       </Pressable>
 
-      <View style={styles.rowActions}>
-        <Pressable
-          onPress={() => playerService.moveInQueue(index, index - 1)}
-          disabled={isFirst}
-          hitSlop={8}
-          style={styles.actionButton}
-          accessibilityRole="button"
-          accessibilityLabel={`Move ${track.title} up`}
-        >
-          <Ionicons
-            name="chevron-up"
-            size={18}
-            color={isFirst ? theme.colors.onSurfaceFaint : theme.colors.onSurfaceVariant}
-          />
-        </Pressable>
-
-        <Pressable
-          onPress={() => playerService.moveInQueue(index, index + 1)}
-          disabled={isLast}
-          hitSlop={8}
-          style={styles.actionButton}
-          accessibilityRole="button"
-          accessibilityLabel={`Move ${track.title} down`}
-        >
-          <Ionicons
-            name="chevron-down"
-            size={18}
-            color={isLast ? theme.colors.onSurfaceFaint : theme.colors.onSurfaceVariant}
-          />
-        </Pressable>
-
-        <Pressable
-          onPress={() => void playerService.removeFromQueue(index)}
-          hitSlop={8}
-          style={styles.actionButton}
-          accessibilityRole="button"
-          accessibilityLabel={`Remove ${track.title} from queue`}
-        >
-          <Ionicons name="close" size={18} color={theme.colors.onSurfaceVariant} />
-        </Pressable>
-      </View>
+      <Pressable
+        onPress={() => void playerService.removeFromQueue(index)}
+        hitSlop={8}
+        style={styles.removeButton}
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${track.title} from queue`}
+      >
+        <Ionicons name="close" size={18} color={theme.colors.onSurfaceVariant} />
+      </Pressable>
     </View>
   );
 }
@@ -259,8 +255,10 @@ const createStyles = (theme: Theme) =>
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingLeft: theme.spacing.lg,
       paddingRight: theme.spacing.sm,
+      // A dragged row lifts above the others, so it needs its own background
+      // rather than inheriting the screen's.
+      backgroundColor: theme.colors.surfaceContainerLowest,
     },
     rowCurrent: {
       backgroundColor: theme.colors.surfaceContainer,
@@ -288,13 +286,9 @@ const createStyles = (theme: Theme) =>
       ...theme.typescale.labelSmall,
       color: theme.colors.onSurfaceVariant,
     },
-    rowActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    actionButton: {
-      width: 32,
-      height: 40,
+    removeButton: {
+      width: 36,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
     },
