@@ -493,6 +493,50 @@ indexed since R2, so no migration.
 
 ---
 
+# Extras — icon & animated splash
+
+Requested outside the release plan.
+
+### App icon
+- [x] Open progress ring with a play triangle aimed through its gap, in the app's own
+      Nebula palette
+- [x] Generated from one parameterised SVG by `scripts/build-icons.mjs`, with SVG
+      sources committed in `assets/icon-source/` so it stays editable
+- [x] Every layer produced for its actual job: full-bleed icon, separate adaptive
+      background/foreground, flat-white monochrome for Android 13+ themed icons, and a
+      heavier-weight favicon
+- [x] Sized by **target canvas coverage**, not raw scale — the mark's natural size is
+      only ~0.64 of the canvas, which makes scale values badly misleading. A first pass
+      using them produced a half-size mark and a far-too-small adaptive foreground
+- [x] Verified by compositing the layers under circle, squircle, and themed masks
+
+### Animated splash
+- [x] Native splash configured (`expo-splash-screen`) with a background matching the
+      app, generated at all densities
+- [x] **The native splash cannot animate** — Android draws it from a static drawable
+      before any JS exists. So an overlay whose first frame is identical to it takes
+      over, and the native one is hidden only *after* the overlay lays out. Hiding it
+      earlier flashes the app underneath
+- [x] Ring and triangle are **separate assets** so the ring can rotate alone; rotating
+      the whole logo would spin the play arrow, which reads as broken. Both come from
+      the same geometry at the same coverage, so stacked they reproduce the logo exactly
+- [x] React Native's built-in `Animated`, not `reanimated` — a native module wasn't
+      worth adding for a 1.1s animation
+- [x] Honours the OS reduce-motion setting: straight to the finished logo and a plain
+      cross-fade
+- [x] Swallows touches while covering the screen, and unmounts when done
+- [x] Animated values created with `useState` initialisers rather than
+      `useRef(...).current`, since reading a ref during render is what putting the
+      value into a style does
+
+### Unverified
+- [ ] ⏳ Handoff from native splash to overlay is seamless (no flash, no logo jump)
+- [ ] ⏳ Animation reads well at real launch speed
+- [ ] ⏳ Reduce-motion path
+- [ ] ⏳ Themed (monochrome) icon on Android 13+
+
+---
+
 # R6 — v1.0 · Polish & ship
 
 ### 6.1 Playback polish

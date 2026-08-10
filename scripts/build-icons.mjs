@@ -54,8 +54,14 @@ function scaleForCoverage(coverage) {
  * legible down to 48px, where thin bars turn to mush. The gap sits at three
  * o'clock so the triangle points through it, which makes the opening look
  * intentional rather than like a letter C.
+ *
+ * `parts` selects which half to draw. The splash animation needs the ring and the
+ * triangle as separate images so the ring can rotate independently — rotating the
+ * whole logo would spin the play triangle, which looks broken. Both are rendered
+ * on the same canvas at identical geometry, so stacking them reproduces the mark
+ * exactly, which is what lets the static native splash hand off without a jump.
  */
-function mark({ coverage = 0.74, fill = 'url(#accent)' } = {}) {
+function mark({ coverage = 0.74, fill = 'url(#accent)', parts = 'both' } = {}) {
   const scale = scaleForCoverage(coverage);
   const circumference = 2 * Math.PI * RING_RADIUS;
 
@@ -82,8 +88,7 @@ function mark({ coverage = 0.74, fill = 'url(#accent)' } = {}) {
    */
   const triangle = 'M 412 362 L 412 662 L 700 512 Z';
 
-  return `
-  <g transform="translate(${CENTRE} ${CENTRE}) scale(${scale}) translate(${-CENTRE} ${-CENTRE})">
+  const ring = `
     <circle
       cx="${CENTRE}" cy="${CENTRE}" r="${RING_RADIUS}"
       fill="none"
@@ -92,14 +97,21 @@ function mark({ coverage = 0.74, fill = 'url(#accent)' } = {}) {
       stroke-linecap="round"
       stroke-dasharray="${drawn.toFixed(2)} ${gap.toFixed(2)}"
       transform="rotate(${rotation.toFixed(2)} ${CENTRE} ${CENTRE})"
-    />
+    />`;
+
+  const arrow = `
     <path
       d="${triangle}"
       fill="${fill}"
       stroke="${fill}"
       stroke-width="34"
       stroke-linejoin="round"
-    />
+    />`;
+
+  const body = parts === 'ring' ? ring : parts === 'triangle' ? arrow : ring + arrow;
+
+  return `
+  <g transform="translate(${CENTRE} ${CENTRE}) scale(${scale}) translate(${-CENTRE} ${-CENTRE})">${body}
   </g>`;
 }
 
@@ -146,6 +158,9 @@ function backdrop() {
  */
 const ADAPTIVE_COVERAGE = 0.58;
 
+/** Shared by splash-icon and the split animation layers, so they align exactly. */
+const SPLASH_COVERAGE = 0.55;
+
 const VARIANTS = [
   {
     name: 'icon',
@@ -179,13 +194,28 @@ const VARIANTS = [
     name: 'splash-icon',
     size: 1024,
     // Transparent so it sits on the configured splash background colour.
-    svg: svg(`${defs()}${mark({ coverage: 0.55 })}`),
+    svg: svg(`${defs()}${mark({ coverage: SPLASH_COVERAGE })}`),
   },
   {
     name: 'favicon',
     size: 48,
     // Heavier mark: at 48px the thin ring would otherwise disappear.
     svg: svg(`${defs()}${backdrop()}${mark({ coverage: 0.82 })}`),
+  },
+  /*
+   * Split layers for the animated splash. Same coverage as `splash-icon`, so the
+   * two stacked reproduce it exactly — which is what lets the static native splash
+   * hand off to the animation without a visible jump.
+   */
+  {
+    name: 'splash-ring',
+    size: 1024,
+    svg: svg(`${defs()}${mark({ coverage: SPLASH_COVERAGE, parts: 'ring' })}`),
+  },
+  {
+    name: 'splash-triangle',
+    size: 1024,
+    svg: svg(`${defs()}${mark({ coverage: SPLASH_COVERAGE, parts: 'triangle' })}`),
   },
 ];
 

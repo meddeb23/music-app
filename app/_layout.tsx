@@ -1,12 +1,17 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LibraryProvider } from '../src/features/library/LibraryProvider';
 import { GlobalMiniPlayer } from '../src/features/player/GlobalMiniPlayer';
+import { AnimatedSplash, preventSplashAutoHide } from '../src/features/splash/AnimatedSplash';
 import { playerService } from '../src/services/audio/PlayerService';
 import { ThemeProvider, useTheme } from '../src/ui/theme';
+
+// Must run before the first render, or the native splash auto-hides and the app
+// flashes into view ahead of the animation.
+preventSplashAutoHide();
 
 export default function RootLayout() {
   useEffect(() => {
@@ -35,6 +40,7 @@ export default function RootLayout() {
  */
 function AppShell() {
   const theme = useTheme();
+  const [splashDone, setSplashDone] = useState(false);
 
   return (
     <>
@@ -64,6 +70,9 @@ function AppShell() {
 
       {/* Floats above every screen, so playback stays reachable from anywhere. */}
       <GlobalMiniPlayer />
+
+      {/* Unmounted once finished, so it costs nothing for the rest of the session. */}
+      {!splashDone ? <AnimatedSplash onFinish={() => setSplashDone(true)} /> : null}
     </>
   );
 }
