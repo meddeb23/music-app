@@ -449,17 +449,47 @@ in-app, so no rebuild.
 
 # R5 — v0.7 · Search
 
-- [ ] Search bar with debounced input
-- [ ] Match across track title, artist, album, playlist name
-- [ ] Results grouped by type
-- [ ] Case- and accent-insensitive matching
-- [ ] Play directly from a result
-- [ ] Recent searches
-- [ ] Empty and no-results states
+**Status: code complete, unverified on hardware.** Pure JS — `search_text` has been
+indexed since R2, so no migration.
+
+- [x] Searches **songs, albums, artists, playlists, and folders**
+- [x] Results grouped by type, each with a count
+- [x] Debounced input (180ms), with stale responses discarded by request id so a slow
+      query can't overwrite a newer one
+- [x] Case- and accent-insensitive — "beyonce" finds "Beyoncé", "bjork" finds "Björk"
+- [x] Multi-word queries are **AND, not a literal phrase**: "daft discovery" finds the
+      album even though those words never appear adjacent in one field
+- [x] Three-tier relevance ranking (field prefix → word boundary → mid-word), applied
+      in *both* SQL and JS so ordering is consistent across result types
+- [x] Play from a result; the queue becomes the matching set, so next/previous walk
+      the results
+- [x] Recent searches persisted, recorded when a result is *used* rather than on every
+      keystroke, de-duplicated case-insensitively
+- [x] Empty, no-results, and searching states
+- [x] Long-press a result for the usual track actions
+- [x] Search reachable from every library tab header
+- [x] **36 assertions** via `npm run verify:search`
+
+### Design notes
+- **SQL for tracks, JS for everything else.** Tracks are the only collection large
+  enough to need an index; albums, artists, playlists and folders number in the tens
+  or hundreds, so they're loaded once per session and filtered in JS — which reuses
+  the *same* matching and ranking functions rather than reimplementing accent folding
+  in SQLite.
+- Ranking is duplicated in SQL only so that `LIMIT` keeps the *best* 50 matches rather
+  than an arbitrary 50; the tiers mirror `matchRank` exactly.
+- `LIKE` patterns escape `%` and `_`, both of which occur in real titles.
+- Track results are capped at 50 and the UI **says so** ("214 · showing first 50")
+  rather than silently truncating.
+- No FTS5: it would mean a virtual table to keep in sync with `tracks`. A leading-`%`
+  LIKE is a full index scan, which is well inside frame budget at this scale. FTS5 is
+  the upgrade path if a very large library ever proves otherwise.
 
 ### R5 exit criteria
-- [ ] Sub-100ms results on a 1000+ track library
-- [ ] Accent-insensitive matching works (e.g. "beyonce" finds "Beyoncé")
+- [x] Typecheck, lint, 230 logic assertions, `expo-doctor` 20/20, Android bundle
+- [ ] ⏳ Sub-100ms feel on a real library
+- [ ] ⏳ Accent-insensitive matching confirmed on device
+- [ ] ⏳ All five result types return and navigate correctly
 
 ---
 

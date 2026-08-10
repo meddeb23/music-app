@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlbumCard } from '../../src/features/library/AlbumCard';
 import { useLibrary } from '../../src/features/library/LibraryProvider';
+import { SearchButton } from '../../src/features/search/SearchButton';
 import { LibraryStateView } from '../../src/features/library/LibraryStateView';
 import { UNKNOWN_ARTIST, type Album } from '../../src/types/track';
 import { ScreenHeader } from '../../src/ui/components/ScreenHeader';
@@ -62,6 +63,7 @@ export default function AlbumsScreen() {
       <ScreenHeader
         title="Albums"
         subtitle={hasContent ? `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}` : null}
+        action={<SearchButton />}
       />
 
       <View style={styles.content}>

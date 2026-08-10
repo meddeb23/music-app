@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PlaylistDialog } from '../../src/features/playlists/PlaylistDialog';
+import { SearchButton } from '../../src/features/search/SearchButton';
 import { AUTO_PLAYLISTS } from '../../src/features/playlists/autoPlaylists';
 import {
   createPlaylist,
@@ -72,14 +73,17 @@ export default function PlaylistsScreen() {
             : null
         }
         action={
-          <Pressable
-            onPress={() => setDialogVisible(true)}
-            style={({ pressed }) => [styles.createButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Create playlist"
-          >
-            <Ionicons name="add" size={24} color={theme.colors.onPrimary} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <SearchButton />
+            <Pressable
+              onPress={() => setDialogVisible(true)}
+              style={({ pressed }) => [styles.createButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Create playlist"
+            >
+              <Ionicons name="add" size={24} color={theme.colors.onPrimary} />
+            </Pressable>
+          </View>
         }
       />
 
@@ -193,6 +197,11 @@ const createStyles = (theme: Theme) =>
     },
     content: {
       paddingHorizontal: theme.spacing.lg,
+      gap: theme.spacing.sm,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: theme.spacing.sm,
     },
     createButton: {

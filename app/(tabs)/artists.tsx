@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ARTIST_ROW_HEIGHT, ArtistRow } from '../../src/features/library/ArtistRow';
 import { useLibrary } from '../../src/features/library/LibraryProvider';
+import { SearchButton } from '../../src/features/search/SearchButton';
 import { LibraryStateView } from '../../src/features/library/LibraryStateView';
 import type { Artist } from '../../src/types/track';
 import { ScreenHeader } from '../../src/ui/components/ScreenHeader';
@@ -44,6 +45,7 @@ export default function ArtistsScreen() {
         subtitle={
           hasContent ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : null
         }
+        action={<SearchButton />}
       />
 
       <View style={styles.content}>

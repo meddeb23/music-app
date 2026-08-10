@@ -13,6 +13,8 @@ export const SETTINGS_KEYS = {
   paletteId: 'theme.paletteId',
   /** Serialised queue, position, and playback modes. See `playbackPersistence`. */
   playbackState: 'playback.state',
+  /** JSON array of recent search queries, most recent first. */
+  recentSearches: 'search.recent',
 } as const;
 
 export async function readSetting(key: string): Promise<string | null> {

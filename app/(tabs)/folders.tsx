@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FolderContents } from '../../src/features/folders/FolderContents';
 import { useFolderTree } from '../../src/features/folders/useFolderTree';
 import { useLibrary } from '../../src/features/library/LibraryProvider';
+import { SearchButton } from '../../src/features/search/SearchButton';
 import { LibraryStateView } from '../../src/features/library/LibraryStateView';
 import { ScreenHeader } from '../../src/ui/components/ScreenHeader';
 import { useTheme, useThemedStyles, type Theme } from '../../src/ui/theme';
@@ -37,6 +38,7 @@ export default function FoldersScreen() {
       <ScreenHeader
         title="Folders"
         subtitle={singleRoot ? displayPath(singleRoot) : hasLibrary ? 'Browse by location' : null}
+        action={<SearchButton />}
       />
 
       <View style={styles.content}>

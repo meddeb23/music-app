@@ -61,3 +61,50 @@ export function normalizeForSearch(value: string): string {
 export function buildSearchText(parts: (string | null | undefined)[]): string {
   return normalizeForSearch(parts.filter((part): part is string => Boolean(part)).join(' '));
 }
+
+/**
+ * Splits a raw query into normalised terms.
+ *
+ * Multi-word queries are treated as AND rather than as one literal phrase, so
+ * `"daft discovery"` finds *Discovery* by Daft Punk even though those words never
+ * appear adjacent in any single field.
+ */
+export function queryTerms(query: string): string[] {
+  const normalized = normalizeForSearch(query);
+  return normalized.length === 0 ? [] : normalized.split(' ');
+}
+
+/** True when every term appears somewhere in the already-normalised haystack. */
+export function matchesTerms(haystack: string, terms: string[]): boolean {
+  if (terms.length === 0) return false;
+  return terms.every((term) => haystack.includes(term));
+}
+
+/**
+ * Relevance score for ordering results — lower sorts first.
+ *
+ * Three tiers, because they're the distinctions that actually matter when
+ * scanning a list: the whole field starting with the query beats a word inside it
+ * starting with the query, which beats a match buried mid-word.
+ *
+ * `Infinity` means "no match", so callers can filter and sort with one pass.
+ */
+export function matchRank(haystack: string, terms: string[]): number {
+  if (!matchesTerms(haystack, terms)) return Infinity;
+
+  const first = terms[0]!;
+  if (haystack.startsWith(first)) return 0;
+  // A term at a word boundary — `"discovery"` matching "daft punk discovery".
+  if (haystack.includes(` ${first}`)) return 1;
+  return 2;
+}
+
+/**
+ * Escapes SQL `LIKE` wildcards so a query can be used as a literal substring.
+ *
+ * `%` and `_` are both wildcards and both appear in real titles, so an unescaped
+ * `_` would quietly match any character.
+ */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}

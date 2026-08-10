@@ -93,6 +93,15 @@ export default function SongsScreen() {
               </Pressable>
 
               <Pressable
+                onPress={() => router.push('/search')}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Search"
+              >
+                <Ionicons name="search" size={20} color={theme.colors.onSurfaceVariant} />
+              </Pressable>
+
+              <Pressable
                 onPress={() => router.push('/settings')}
                 style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                 accessibilityRole="button"

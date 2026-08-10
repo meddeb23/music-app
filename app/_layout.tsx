@@ -51,6 +51,7 @@ function AppShell() {
         <Stack.Screen name="playlist" />
         <Stack.Screen name="folder" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="search" />
         <Stack.Screen
           name="player"
           options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
