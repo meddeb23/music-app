@@ -1,0 +1,59 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { LibraryProvider } from '../src/features/library/LibraryProvider';
+import { GlobalMiniPlayer } from '../src/features/player/GlobalMiniPlayer';
+import { playerService } from '../src/services/audio/PlayerService';
+import { ThemeProvider, useTheme } from '../src/ui/theme';
+
+export default function RootLayout() {
+  // Configure the audio session and claim lock-screen controls up front, so the
+  // first tap on a track starts playing instead of waiting on setup.
+  useEffect(() => {
+    void playerService.init();
+  }, []);
+
+  return (
+    <SafeAreaProvider>
+      {/* Theme wraps the library so every screen and state view can read tokens. */}
+      <ThemeProvider>
+        <LibraryProvider>
+          <AppShell />
+        </LibraryProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+/**
+ * Split from `RootLayout` because it needs `useTheme()`, which is only available
+ * below `ThemeProvider`.
+ */
+function AppShell() {
+  const theme = useTheme();
+
+  return (
+    <>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.colors.surfaceContainerLowest },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="album" />
+        <Stack.Screen name="artist" />
+        <Stack.Screen
+          name="player"
+          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+        />
+      </Stack>
+
+      {/* Floats above every screen, so playback stays reachable from anywhere. */}
+      <GlobalMiniPlayer />
+    </>
+  );
+}

@@ -1,0 +1,472 @@
+# Music Player — Release Plan
+
+An offline, on-device music player. Reads audio from the phone's storage, reads
+embedded metadata (title / artist / album / artwork), and plays it with a full
+set of player controls.
+
+- **Platform focus:** Android phones (iOS kept working where free, not a priority)
+- **Framework:** React Native via **Expo** — SDK 57, Expo Router, TypeScript strict
+- **Runtime target:** **development build** — Expo Go can't read audio files (see below)
+- **Network:** none required — fully offline app
+
+---
+
+## Release overview
+
+| Release | Theme | Ships when you can… |
+| --- | --- | --- |
+| **R1 — v0.1** | Playable skeleton | …open the app, see your songs, and play them with working controls |
+| **R2 — v0.2** | Real metadata & library | …see proper titles, artists, albums and album art; browse by album/artist |
+| **R3 — v0.3** | Queue & playback modes | …shuffle, repeat, and manage what plays next |
+| **R4 — v0.4** | Playlists | …build, edit, and play your own playlists |
+| **R5 — v0.5** | Search | …find any song, artist, album, or playlist instantly |
+| **R6 — v1.0** | Polish & ship | …install a signed build that's been through a real QA pass |
+
+### Runtime: a development build is required — settled on device
+
+Two corrections, both confirmed by testing rather than assumption.
+
+**1. Lock-screen controls do *not* need `react-native-track-player`.** The first
+version of this plan scheduled that migration for R6. Unnecessary — `expo-audio`
+on SDK 57 covers it natively:
+
+- `player.setActiveForLockScreen(active, metadata, options)` — lock-screen and
+  notification-shade media controls, with title / artist / album / artwork
+- `requestNotificationPermissionsAsync()` — the Android 13+ `POST_NOTIFICATIONS`
+  grant those controls need
+- `setAudioModeAsync({ shouldPlayInBackground: true })` — background playback
+
+**2. Expo Go can't run this app anyway.** Scanning fails there with:
+
+> You have requested the AUDIO permission, but it is not declared in
+> AndroidManifest.
+
+Expo Go's own manifest doesn't declare `READ_MEDIA_AUDIO`, and we don't control
+it. No permission prompt, no workaround, nothing the user can toggle — reading
+music on Android is simply out of reach in Expo Go. This was the ⏳ risk flagged
+in §1.2 and it resolved against us.
+
+So **the app runs on a development build**, where our own manifest applies.
+Verified via `expo prebuild`: the generated manifest declares exactly
+`READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` (maxSdkVersion 32),
+`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
+and `MODIFY_AUDIO_SETTINGS` — with `RECORD_AUDIO` and the photo/write
+permissions explicitly blocked.
+
+A dev build behaves like Expo Go once installed (`expo start --dev-client`, same
+fast refresh), so day-to-day iteration doesn't change. `eas.json` has a
+`development` profile ready; EAS builds it in the cloud, so the missing local
+JDK / Android SDK isn't a blocker.
+
+**Expo Go is still useful** for UI work that doesn't touch the library: the app
+now detects this case and shows a "Development build required" screen instead of
+crashing.
+
+---
+
+# R1 — v0.1 · Playable skeleton
+
+**Goal:** the app finds the music on the phone and plays it. Metadata comes from
+MediaStore only (filename, duration) — no tag parsing, no album art yet.
+Library is scanned fresh each launch, held in memory.
+
+**Status: code complete; blocked on a development build to finish validation.**
+Everything below is written, typechecks, lints, bundles for Android, and passes
+`expo-doctor` 20/20. The app has launched on a phone via Expo Go, which proved
+the bundle and startup path work — and proved the library scan can't run there.
+The remaining ⏳ items need a dev build to confirm.
+
+**The dev build exists.** Built locally in ~30 min:
+`android/app/build/outputs/apk/debug/app-debug.apk`. Verified with `apkanalyzer`
+to declare `READ_MEDIA_AUDIO`, `POST_NOTIFICATIONS`, both foreground-service
+permissions, and `MODIFY_AUDIO_SETTINGS` — with `RECORD_AUDIO` absent.
+
+**Next action: install it on the phone and work the ⏳ list.**
+
+```sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+npx expo start --dev-client
+```
+
+Rebuild only when native deps or `app.json` native config change — incremental
+builds are 1–3 min now that the toolchain is warm. Everything else is fast refresh.
+
+### 1.1 Scaffold
+- [x] `create-expo-app` with the TypeScript template — Expo SDK 57
+- [x] Expo Router (file-based routing)
+- [x] TypeScript strict mode
+- [x] ESLint (`eslint-config-expo`) + Prettier
+- [x] Folder structure: `app/` (routes), `src/features/`, `src/services/`, `src/ui/`
+- [x] Dark theme tokens + shared UI primitives
+- [x] App loads on a real Android phone (via the dev build; Expo Go is a dead end here)
+
+### 1.2 Permissions
+- [x] Runtime permission request for media access
+- [x] Android 13+ `READ_MEDIA_AUDIO` / Android ≤12 `READ_EXTERNAL_STORAGE`, selected by
+      passing `granularPermissions: ['audio']` rather than branching on OS version
+- [x] Denied state, plus a `blocked` state that deep-links into system settings
+- [x] Re-check permission on every rescan (it can be revoked while backgrounded)
+- [x] ~~Verify Expo Go grants `READ_MEDIA_AUDIO`~~ — **it does not.** Confirmed on
+      device; the app now reports this as an `unsupported` access state and shows a
+      "Development build required" screen instead of throwing
+- [x] `POST_NOTIFICATIONS` declared, so the media notification can appear on
+      Android 13+ *(found missing while auditing the generated manifest)*
+- [x] `RECORD_AUDIO` and the photo/write permissions blocked — a music player has
+      no business requesting the microphone
+- [x] Guard the `requestAccess` / `rescan` promise chains, which could reject
+      unhandled from an `onPress`
+
+### 1.3 Storage scan
+- [x] Paged enumeration of audio assets via `expo-media-library`
+- [x] Filter to supported types: mp3, m4a, m4b, aac, flac, ogg, oga, opus, wav, wma
+- [x] Skip junk: tracks under 10s, ringtone / notification / alarm / UI directories
+- [x] Scan progress counters surfaced to the UI
+- [x] Pull-to-refresh rescan
+- [x] Empty state: "no music found on this device"
+- [x] Cancel an in-flight scan on unmount; guard against overlapping scans
+
+### 1.4 Playback engine
+- [x] `PlayerService` — one long-lived `AudioPlayer` plus a subscribable store
+- [x] Play / pause / toggle
+- [x] Next / previous (previous restarts the track once past 3s, else steps back)
+- [x] Seek — draggable progress bar with live elapsed / remaining labels
+- [x] Linear queue from the songs list ("play from here")
+- [x] Auto-advance at end of track, guarded against duplicate `didJustFinish` events
+- [x] Audio session configured for background playback (`shouldPlayInBackground`)
+- [x] Lock-screen / notification controls via `setActiveForLockScreen` — **verified on
+      device.** Originally scheduled for R6 behind a `react-native-track-player`
+      migration; expo-audio delivered it with no extra dependency
+- [x] Background playback survives screen-off — verified on device
+- [x] Pause on headphone unplug — verified on device
+- [ ] **Known limitation: Instagram (and similar) play over us.** Deferred to R6, see
+      "Audio focus" under Known project debt
+- [ ] Explicit stop / clear-queue — moved to R3 with the rest of queue management
+
+### 1.5 UI
+- [x] Songs list — `FlatList` with fixed row height + `getItemLayout`
+- [x] Mini player docked at the bottom
+- [x] Full "Now Playing" screen (modal): artwork, title, seek bar, transport controls
+- [x] Tap mini player → open Now Playing
+- [x] Deterministic per-track placeholder artwork tint, so a long list is scannable
+- [x] Loading / scanning, permission, error, and empty states
+- [ ] ⏳ Verify the Android hardware back button behaves correctly
+
+### R1 exit criteria
+- [x] Fresh install → grant permission → songs appear → tap one → it plays
+- [x] Seek, next, previous all work on device
+- [x] Verified on a real Android device
+- [x] Playback survives locking the screen
+- [x] Lock-screen / notification media controls appear and work
+- [x] Pause on headphone unplug
+- [ ] Not yet exercised, low risk: pause/resume, pull-to-refresh rescan, hardware
+      back button, incoming call
+
+**R1 accepted** — core loop proven on hardware. The one open behaviour is filed
+under Known project debt.
+
+---
+
+# R2 — v0.2 · Real metadata & library
+
+**Goal:** the library looks like a real music app — correct titles, artists,
+albums, album art, and browsable structure. Metadata is parsed once and cached.
+
+### 2.1 Tag parsing (JS-side, no native module)
+- [x] Byte-range reads via `File.open()` → `FileHandle` (settable `offset`,
+      `readBytes`) — no base64 round-trip, never reads the whole file. Falls back to
+      legacy `readAsStringAsync` with `position`/`length` for URIs `File` can't open
+- [x] ID3v2.2 / v2.3 / v2.4: title, artist, album, album artist, track no., disc no.,
+      year, genre — incl. synchsafe sizes, unsynchronisation, extended headers,
+      Latin-1 / UTF-16(BOM) / UTF-16BE / UTF-8
+- [x] Vorbis comments (flac / ogg / opus)
+- [x] MP4 atoms (m4a), incl. packed `trkn`/`disk` numbers
+- [x] ID3v1 / v1.1 fallback with the 148-entry genre table
+- [x] Fallbacks: filename → title, "Unknown artist", "Unknown album"
+- [x] Batched parsing loop that yields to the event loop, with phase-aware progress
+- [x] **79 assertions passing** via `npm run verify:parsers` — synthetic files built
+      byte-by-byte per spec, plus malformed-input cases that must not throw
+
+### 2.2 Artwork
+- [x] Extract embedded art: ID3 `APIC`/`PIC`, FLAC `PICTURE`, MP4 `covr`
+- [x] Cache to disk keyed by **album identity**, not track — a 12-track album writes
+      one file instead of twelve
+- [x] Feed `artworkUrl` into `setActiveForLockScreen` so art shows on the lock screen
+- [x] Placeholder retained, with a deterministic per-item tint
+- [x] Treat an evicted cache file as "re-extract next scan", never as an error
+- [ ] **Downscale thumbnails** — covers are cached at original size, capped at 4 MB
+      each. Needs an image resize; deferred to R6's perf pass
+- [ ] Total cache size cap (`cacheSizeBytes()` exists, nothing enforces a limit yet)
+- [ ] Folder-level fallback (`cover.jpg` / `folder.jpg` beside the track)
+- [ ] Ogg artwork (base64 `METADATA_BLOCK_PICTURE` comment) — not parsed
+
+### 2.3 Persistence
+- [x] `expo-sqlite` schema — one `tracks` table; albums and artists are derived with
+      `GROUP BY` rather than stored, since the library is read-heavy and every list
+      needs the artist name anyway
+- [x] Forward-only migration runner keyed on SQLite's own `user_version`, each
+      migration atomic
+- [x] Indexes on title / artist / album / creation_time / search_text
+- [x] Repository layer — no SQL outside `trackRepository.ts`
+- [x] WAL journal mode + foreign keys on (R4 playlists will need them)
+- [x] Incremental rescan: skip files whose `modification_time` and `parsed_version`
+      both match. `PARSER_VERSION` forces a re-parse when the parsers change
+- [x] Reconcile deletions — and *skip* reconciliation on a cancelled scan, whose id
+      set is incomplete and would delete live tracks
+- [x] `search_text` column populated now so R5 is a query, not a migration
+
+### 2.4 Library UI
+- [x] Tab group **Songs · Albums · Artists**, mini player docked above the tab bar
+      and visible on every tab
+- [x] Artwork thumbnails in the songs list
+- [x] Albums grid → album detail (cover, totals, disc/track-ordered list, Play)
+- [x] Artists list → artist detail, tracks grouped under album headers
+- [x] Sort options: title, artist, album, recently added, longest first
+- [x] Real artist / album text throughout; Now Playing shows album + year
+- [x] Round artwork for artists, track numbers instead of repeated covers on
+      album/artist screens
+- [x] Cached library renders instantly on launch, then rescans in the background
+- [x] Shared `LibraryStateView` so permission / scanning / empty / error states are
+      defined once rather than per tab
+- [ ] Loading skeletons — currently a spinner with a phase label and counts
+
+### R2 exit criteria
+- [x] Typecheck, lint, `expo-doctor` 20/20, 79/79 parser assertions
+- [ ] ⏳ Tags and artwork correct across real mp3, flac, m4a files on device
+- [ ] ⏳ Second launch is fast — no re-parsing
+- [ ] ⏳ Albums and artists group correctly (incl. compilations via album artist)
+- [ ] ⏳ Scrolling stays smooth with artwork loading
+
+---
+
+# R2.5 — v0.3 · Material 3 & theming
+
+Unplanned, added after R2 device testing.
+
+### Fixes
+- [x] **Mini player was invisible on album/artist screens.** It lived in the tabs
+      layout, but those are Stack routes *outside* the tab group, so pushing one
+      covered the tab layout and the player with it. Now a `GlobalMiniPlayer` at the
+      root: positioned above the tab bar inside tabs, above the safe area on pushed
+      screens, hidden on the full player
+
+### Material 3 design system
+- [x] M3 token system — role-based colour (`primary` / `primaryContainer` /
+      `surfaceContainer*` / `onSurfaceVariant` / `outline`), the M3 shape scale, and
+      the M3 type scale. Components ask for roles, never hex
+- [x] `useThemedStyles(factory)` — memoised per theme; factories call
+      `StyleSheet.create` themselves so style literals keep their types
+- [x] Every component migrated off static colours (18 files)
+- [x] Tonal elevation rather than stacked shadows — M3's dark-theme convention, and
+      it reads far better than grey boxes
+- [x] Futuristic pass: floating inset mini-player card, accent glow on the play
+      button / seek thumb / artwork, M3 pill indicator on the active tab, larger
+      corner radii, drag-handle bottom sheet, filled row for the playing track
+
+### Theming & settings
+- [x] Five dark palettes: **Nebula** (violet), **Cryo** (cyan), **Synth** (magenta),
+      **Ember** (red), **Mono** (monochrome)
+- [x] Settings tab with live palette picker — each row previews itself in its *own*
+      colours, not the active theme's
+- [x] Persisted in SQLite (migration v2, `settings` key/value table). Deliberately
+      not AsyncStorage: that's a native module and would force a rebuild, whereas a
+      migration ships in the JS bundle
+- [x] Unknown stored palette ids fall back to the default, so a build that changes
+      the palette set can't break startup
+- [x] Library stats + "Re-read all tags" (force rescan) in settings
+
+### Deferred
+- [ ] Light mode — still R6, as agreed. `ColorScheme` is the shape it will fill
+- [ ] Material You dynamic colour from wallpaper — needs native access to Android's
+      `system_accent*` resources, so it can't be done from JS
+
+---
+
+# R3 — v0.3 · Queue & playback modes
+
+**Goal:** full control over what plays next, and the app remembers where you were.
+
+- [ ] Queue model: current index, ordered list, source context ("album X", "playlist Y")
+- [ ] Repeat modes: off → repeat-all → repeat-one (replaces R1's stop-at-end behaviour)
+- [ ] Shuffle with a stable shuffled order (not re-rolled every track)
+- [ ] Add to queue / play next
+- [ ] Up-Next screen: reorderable, removable
+- [ ] Explicit stop / clear queue
+- [ ] "Play all" / "Shuffle all" entry points on every list
+- [ ] Track long-press context menu: play next, add to queue, view album/artist, details
+- [ ] Preload the next track with `preload()` for a near-gapless transition
+- [ ] Restore last track + position + queue on launch
+- [ ] Persist repeat / shuffle preferences
+
+### R3 exit criteria
+- [ ] Shuffle covers every track once before repeating
+- [ ] Kill the app mid-song → reopen → same track, same position, same queue
+
+---
+
+# R4 — v0.4 · Playlists
+
+- [ ] Schema: `playlists`, `playlist_tracks`, `play_stats`
+- [ ] Create playlist (name, optional description)
+- [ ] Rename / delete with confirm
+- [ ] Add tracks: from long-press, from album, multi-select
+- [ ] Remove tracks
+- [ ] Manual drag-to-reorder, order persisted
+- [ ] Playlist detail: artwork mosaic, track count, total duration
+- [ ] Play / shuffle a whole playlist
+- [ ] Favourites / liked tracks
+- [ ] Auto playlists: Recently added, Most played, Recently played
+- [ ] **Playlists** tab
+- [ ] `.m3u` import / export *(optional)*
+
+### R4 exit criteria
+- [ ] Create, populate, reorder, play, and delete a playlist end to end
+- [ ] Playlists survive a library rescan
+
+---
+
+# R5 — v0.5 · Search
+
+- [ ] Search bar with debounced input
+- [ ] Match across track title, artist, album, playlist name
+- [ ] Results grouped by type
+- [ ] Case- and accent-insensitive matching
+- [ ] Play directly from a result
+- [ ] Recent searches
+- [ ] Empty and no-results states
+
+### R5 exit criteria
+- [ ] Sub-100ms results on a 1000+ track library
+- [ ] Accent-insensitive matching works (e.g. "beyonce" finds "Beyoncé")
+
+---
+
+# R6 — v1.0 · Polish & ship
+
+### 6.1 Playback polish
+- [x] Lock-screen controls verified end to end *(artwork still pending R2)*
+- [ ] Feed R2's artwork into the lock screen
+- [ ] Headset & Bluetooth button handling checked (media-session behaviour)
+- [ ] **Audio focus:** confirm a well-behaved app (YouTube/Spotify) pauses us; if not,
+      diagnose via logcat. See Known project debt for what's already been ruled out
+- [ ] Interruption handling: incoming call
+
+### 6.2 Quality
+- [ ] Performance pass on a 1000+ track library: scroll, scan, search
+- [ ] Re-evaluate `FlashList` if `FlatList` can't hold 60fps — it needs a dev build,
+      so this is the one thing that could still cost us Expo Go
+- [ ] Memory check across long playback sessions
+- [ ] Unit tests: tag parser, queue logic, shuffle, search ranking, `format` utils
+- [ ] Manual QA: interruptions, backgrounding, screen-off playback
+- [ ] Accessibility: control labels, touch targets, font scaling
+- [ ] Light theme + follows system
+- [ ] Error states throughout
+
+### 6.3 Release
+- [x] `app.json`: package name, scheme, dark UI style, adaptive icon, plugin config,
+      audited Android permission set
+- [x] `eas.json` with `development` / `preview` / `production` profiles
+- [ ] App icon and splash artwork (still the Expo template defaults)
+- [ ] EAS Build configured (`eas.json`) — preview + production profiles
+- [ ] Signed APK / AAB
+- [ ] Smoke-test the release build on a real device
+- [ ] `README.md`: setup, run, build instructions
+
+---
+
+## Decisions worth remembering
+
+**`expo-media-library/legacy`, not the package root.** SDK 57 ships a new
+class-based API (`Query`, `Asset`), and the old functions re-exported from the
+package root now *throw at runtime*. We use the `/legacy` subpath because
+`getAssetsAsync` returns each asset's `uri` in the same call, while the new
+`Query.exeForMetadata()` omits `uri` and would need one extra async round-trip
+per track — thousands of them on a real library.
+
+**One `AudioPlayer` + a JS queue, not `AudioPlaylist`.** expo-audio's
+`AudioPlaylist` manages a queue natively and plays gaplessly, but only
+`AudioPlayer` exposes `setActiveForLockScreen`. Lock-screen controls matter more
+than native gapless, so the queue lives in JS and we call `replace()` per track.
+R3 gets close to gapless with `preload()`.
+
+**`FlatList`, not `FlashList`.** `@shopify/flash-list` contains native code and
+is not in Expo Go. Fixed-height rows plus `getItemLayout` gets `FlatList` most of
+the way; revisit in R6 only if profiling demands it.
+
+**Hand-rolled `SeekBar` on `PanResponder`.** Every RN slider package needs native
+code. Rolling our own also fixes the detail that matters: while dragging, the
+incoming position is ignored so the thumb follows the finger instead of being
+pulled back by twice-a-second status updates.
+
+**`PlayerService` is a module singleton, not a hook.** `useAudioPlayer` releases
+its player when the owning component unmounts, which would kill audio on
+navigation. One long-lived player + `useSyncExternalStore` keeps React reading
+playback state without owning its lifecycle.
+
+---
+
+## Deferred / out of scope
+
+Streaming or any online source · equalizer / DSP · lyrics · cross-device sync,
+accounts, cloud backup · tag *editing* (we only read) · Chromecast / DLNA ·
+Android Auto · widgets · playback speed · sleep timer · folder-browsing view
+
+---
+
+## Known project debt
+
+- **Audio focus: Instagram plays over our audio.** Observed on device. Headphone
+  unplug pauses correctly, so the audio session is wired up right.
+  *Investigated, don't redo this:* expo-audio's `AudioModule.kt` requests focus on
+  `play()` and its `OnAudioFocusChangeListener` pauses us on every loss variant —
+  `AUDIOFOCUS_LOSS`, `LOSS_TRANSIENT`, and `LOSS_TRANSIENT_CAN_DUCK` (the last one
+  because our `interruptionMode` is `doNotMix`, not `duckOthers`). So the handling
+  exists and is aggressive. Android focus is **cooperative**: apps that never
+  request focus — Instagram's in-feed video among them — generate no loss callback,
+  and there's no API to detect another app making noise. Most music players behave
+  the same way.
+  *Untested:* whether a well-behaved app (YouTube / Spotify / stock player)
+  correctly pauses us. If it doesn't, focus is genuinely broken — check logcat for
+  `"Audio focus request failed with:"`. One suspicious detail if so: for `doNotMix`
+  the module requests `AUDIOFOCUS_GAIN_TRANSIENT` rather than `AUDIOFOCUS_GAIN`,
+  which is the wrong shape for a music player. That's native code, unfixable from JS.
+
+- **react-dom version mismatch.** `expo-router` pulled `react-dom@19.2.8`, which
+  wants `react ^19.2.8` against the project's `19.2.3`. npm installs need
+  `--legacy-peer-deps` (with `npx expo install`, pass it after a `--` separator).
+  Harmless while web isn't a target; fix when Expo aligns the versions.
+- Icon and splash are still Expo template placeholders.
+- **Expo Go needs the SDK-matched APK.** The Play Store build lags the SDK, so
+  SDK 57 needs Expo Go `57.0.3` sideloaded from
+  `github.com/expo/expo-go-releases`. Uninstall the Play Store copy first — the
+  signatures differ. Moot once the dev build is in use.
+- **`android/` is generated, never committed.** It's gitignored; `expo prebuild`
+  recreates it and EAS prebuilds in the cloud. Don't hand-edit native files —
+  changes belong in `app.json`.
+
+---
+
+## Environment prerequisites — done
+
+Local Android toolchain is installed and has produced a working APK:
+
+- [x] JDK 17 via `brew install openjdk@17` (keg-only at `/opt/homebrew/opt/openjdk@17`)
+- [x] Android SDK via `brew install --cask android-commandlinetools`
+      → `/opt/homebrew/share/android-commandlinetools`
+- [x] `platform-tools`, `platforms;android-36`, `build-tools;36.0.0`, all licenses accepted
+- [x] Auto-installed by Gradle on first build (~5 GB, one-time, shared across projects):
+      `ndk;27.1.12297006`, `ndk;27.0.12077973`, `build-tools;35.0.0`, `cmake;3.22.1`
+- [x] `JAVA_HOME` / `ANDROID_HOME` / `PATH` exported from `~/.zshrc`
+
+Versions come from React Native 0.86's own catalog — compileSdk 36, targetSdk 36,
+minSdk 24, buildTools 36.0.0, AGP 8.12.0, Kotlin 2.1.20. Don't guess these; read
+`node_modules/react-native/gradle/libs.versions.toml`.
+
+**Docker was considered and rejected:** most Android CI images are `linux/amd64`,
+so on this arm64 Mac they'd compile under QEMU emulation, and a container would
+re-download the ~5 GB toolchain per run without carefully mounted cache volumes.
+
+---
+
+## Open questions
+
+- [ ] Minimum Android version to support (13 is the permission-model cutoff)
