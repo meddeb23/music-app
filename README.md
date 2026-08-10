@@ -6,6 +6,12 @@ nothing leaves the device.
 
 Built with React Native via Expo (SDK 57), TypeScript, and Expo Router.
 
+**Status:** v1.0, Android only. A personal project, developed and tested against a
+real device. iOS is untested — the code avoids Android-only APIs where it can, but
+nothing about it has been run on an iPhone.
+
+Licensed MIT — see `LICENSE`.
+
 ## Features
 
 - **Library** — scans device storage, reads tags (title, artist, album, album
