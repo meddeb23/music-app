@@ -11,6 +11,10 @@ import type { Theme } from '../../src/ui/theme';
  *
  * The mini player is *not* here — it lives at the root layout so it also covers
  * the pushed album and artist screens. See `GlobalMiniPlayer`.
+ *
+ * Five destinations is Material 3's cap for a bottom navigation bar, which is
+ * why Settings moved to a pushed route reached from the Songs header rather than
+ * becoming a sixth tab.
  */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -62,20 +66,20 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="folders"
+        options={{
+          title: 'Folders',
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="folder" color={color} focused={focused} theme={theme} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="playlists"
         options={{
           title: 'Playlists',
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="albums" color={color} focused={focused} theme={theme} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="options" color={color} focused={focused} theme={theme} />
           ),
         }}
       />

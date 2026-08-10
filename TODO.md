@@ -398,27 +398,52 @@ runs inside the app, so no rebuild.
 
 # R4.5 — v0.6 · Folder view
 
-**Goal:** browse music by the folder structure that already exists on the device.
-Playlists are organisation the app invents; folders are organisation the user
-already made, and for a lot of libraries they *are* the real structure.
+**Status: code complete, unverified on hardware.** Pure JS — the migration runs
+in-app, so no rebuild.
 
-- [ ] Derive each track's folder from its `uri` and store it as an indexed
-      `folder_path` column, so folders group with `GROUP BY` exactly like albums do
-- [ ] Backfill the column from the `uri` already in the database — no re-read of any
-      file, so existing libraries don't need a full rescan
-- [ ] **Handle `content://` URIs**, which carry no filesystem path. Needs checking on
-      device: if MediaStore hands those back, folder view needs a different source
-      (`MediaLibrary.getAssetInfoAsync` exposes `localUri`)
-- [ ] Folders tab: hierarchical browse (a folder tree), not a flat list of leaf dirs
-- [ ] Show track count and total duration per folder
-- [ ] Folder detail: track list, Play, Shuffle
-- [ ] Breadcrumb or back navigation up the tree
-- [ ] Treat a folder as a queue source ("Folder · /Music/Live sets")
+### Foundation
+- [x] **`content://` risk resolved from source, not assumption.** expo-media-library's
+      Android implementation builds `localUri = "file://$path"` from MediaStore's
+      `DATA` column (`AssetUtils.kt:107`), so track URIs are always a `file://` path
+      and folder derivation is safe. No device needed to settle it
+- [x] `folder_path` column + index (migration v4), grouped with `GROUP BY` exactly
+      like albums
+- [x] **Backfilled from the `uri` already in the database** — no file re-read, so an
+      existing library gets folder view without a rescan. `PARSER_VERSION` is
+      deliberately *not* bumped
+- [x] Migration runner extended to allow a JS step, because a pure-SQL `dirname` is a
+      `rtrim`/`replace` trick nobody should have to decode later
+- [x] Path helpers percent-decode, so `Live%20Sets` reads as `Live Sets`
+- [x] `LIKE` wildcards escaped in folder paths — `_` is a wildcard and entirely
+      ordinary in folder names, so `My_Music` would otherwise match `MyXMusic`
+
+### Browsing
+- [x] Hierarchical tree, not a flat list of leaf directories — intermediate folders
+      are synthesised from each leaf's ancestor chain
+- [x] Counts roll up, so a folder whose music is three levels down still shows a total
+- [x] **Browsing starts at the first interesting folder**, skipping the
+      `/storage` → `/emulated` → `/0` chain. The walk stops as soon as a folder holds
+      tracks or branches
+- [x] Multiple volumes handled — several roots when music is on more than one
+- [x] Breadcrumb trail, trimmed to start at the containing root
+- [x] Track count and total duration per folder
+- [x] Play / Shuffle / add-to-playlist operate on the folder **and its subfolders**,
+      which is the useful reading when music is organised by album directory
+- [x] Folder as a queue source ("Folder · Music/Live sets")
+- [x] Folders containing no music never appear — they're only created from leaves
+- [x] **49 assertions** via `npm run verify:folders`
+
+### Navigation change
+- [x] Settings moved out of the tab bar to a pushed route, reached from a gear on the
+      Songs header. Material 3 caps bottom navigation at five destinations, and
+      Folders would have made six
 
 ### R4.5 exit criteria
-- [ ] Folder tree matches what a file manager shows
-- [ ] Folders containing no music are not listed
-- [ ] Works for both `file://` and `content://` URIs, or the limitation is documented
+- [x] Typecheck, lint, 173 logic assertions, `expo-doctor` 20/20, Android bundle
+- [ ] ⏳ Folder tree matches what a file manager shows
+- [ ] ⏳ Browsing starts somewhere useful rather than at `/storage`
+- [ ] ⏳ Play-folder includes subfolders
+- [ ] ⏳ Existing library gets folders without a rescan (the backfill under test)
 
 ---
 

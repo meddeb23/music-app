@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   FlatList,
@@ -31,6 +32,7 @@ import {
 
 export default function SongsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
   const { status, tracks, isRefreshing, sort, setSort, rescan } = useLibrary();
@@ -88,6 +90,15 @@ export default function SongsScreen() {
                 accessibilityLabel="Shuffle all songs"
               >
                 <Ionicons name="shuffle" size={20} color={theme.colors.onPrimary} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push('/settings')}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+              >
+                <Ionicons name="options" size={20} color={theme.colors.onSurfaceVariant} />
               </Pressable>
 
               <Pressable
@@ -170,6 +181,14 @@ const createStyles = (theme: Theme) =>
     },
     content: {
       flex: 1,
+    },
+    iconButton: {
+      width: 40,
+      height: 40,
+      borderRadius: theme.shape.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surfaceContainer,
     },
     headerActions: {
       flexDirection: 'row',

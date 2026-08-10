@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useLibrary } from '../../src/features/library/LibraryProvider';
-import { ScreenHeader } from '../../src/ui/components/ScreenHeader';
+import { useLibrary } from '../src/features/library/LibraryProvider';
+import { ScreenHeader } from '../src/ui/components/ScreenHeader';
 import {
   MINI_PLAYER_HEIGHT,
   PALETTES,
@@ -12,10 +13,11 @@ import {
   useThemedStyles,
   type Palette,
   type Theme,
-} from '../../src/ui/theme';
+} from '../src/ui/theme';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
   const setPalette = useSetPalette();
@@ -23,6 +25,18 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons name="chevron-back" size={26} color={theme.colors.onSurface} />
+        </Pressable>
+      </View>
+
       <ScreenHeader title="Settings" />
 
       <ScrollView
@@ -156,6 +170,18 @@ const createStyles = (theme: Theme) =>
     screen: {
       flex: 1,
       backgroundColor: theme.colors.surfaceContainerLowest,
+    },
+    topBar: {
+      paddingHorizontal: theme.spacing.md,
+      paddingTop: theme.spacing.sm,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: theme.shape.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surfaceContainer,
     },
     content: {
       paddingHorizontal: theme.spacing.lg,

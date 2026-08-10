@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { Album, Artist, Track, TrackSort } from '../../types/track';
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from '../../types/track';
+import { folderFromUri } from '../../utils/path';
 import { buildSearchText } from '../../utils/search';
 import { getDatabase, PARSER_VERSION } from './database';
 
@@ -131,9 +132,11 @@ export async function upsertTracks(tracks: Track[]): Promise<void> {
     `INSERT INTO tracks (
        id, uri, filename, title, artist, album, album_artist,
        track_number, disc_number, year, genre, duration, artwork_uri,
-       creation_time, modification_time, file_size, parsed_version, search_text
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       creation_time, modification_time, file_size, parsed_version, search_text,
+       folder_path
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
+       folder_path       = excluded.folder_path,
        uri               = excluded.uri,
        filename          = excluded.filename,
        title             = excluded.title,
@@ -175,6 +178,9 @@ export async function upsertTracks(tracks: Track[]): Promise<void> {
           track.fileSize,
           PARSER_VERSION,
           buildSearchText([track.title, track.artist, track.album, track.albumArtist]),
+          // Derived rather than stored on the Track, so there's one definition of
+          // "which folder is this in" shared with the migration-4 backfill.
+          folderFromUri(track.uri),
         ]);
       }
     });

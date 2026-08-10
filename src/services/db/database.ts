@@ -1,5 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
+import { folderFromUri } from '../../utils/path';
+
 /**
  * Database handle and schema migrations.
  *
@@ -14,6 +16,14 @@ const DATABASE_NAME = 'music.db';
 type Migration = {
   version: number;
   statements: string[];
+  /**
+   * Optional code step, run after `statements` and inside the same transaction.
+   *
+   * For data transformations SQL can't express readably — deriving folder paths
+   * from URIs, for instance, where a pure-SQL `dirname` is a `rtrim`/`replace`
+   * trick that nobody should have to decode later.
+   */
+  run?: (db: SQLite.SQLiteDatabase) => Promise<void>;
 };
 
 const MIGRATIONS: Migration[] = [
@@ -120,6 +130,37 @@ const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_play_stats_recent ON play_stats (last_played_at DESC)`,
     ],
   },
+  {
+    version: 4,
+    statements: [
+      // Folder view groups on this exactly the way albums group on `album`.
+      `ALTER TABLE tracks ADD COLUMN folder_path TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_tracks_folder ON tracks (folder_path)`,
+    ],
+    /**
+     * Backfills folder paths from the `uri` already stored on every row.
+     *
+     * No file is opened and nothing is re-parsed, so an existing library gets
+     * folder view without a rescan — the URI is all the information needed.
+     */
+    async run(db) {
+      const rows = await db.getAllAsync<{ id: string; uri: string }>(
+        'SELECT id, uri FROM tracks',
+      );
+      if (rows.length === 0) return;
+
+      const statement = await db.prepareAsync(
+        'UPDATE tracks SET folder_path = ? WHERE id = ?',
+      );
+      try {
+        for (const row of rows) {
+          await statement.executeAsync([folderFromUri(row.uri), row.id]);
+        }
+      } finally {
+        await statement.finalizeAsync();
+      }
+    },
+  },
 ];
 
 /** Schema version this build expects. Derived, so it can't drift. */
@@ -128,6 +169,9 @@ const TARGET_VERSION = MIGRATIONS.reduce((max, m) => Math.max(max, m.version), 0
 /**
  * Bump this when a parser change means existing rows should be re-parsed.
  * The scan compares it against each row's `parsed_version`.
+ *
+ * Note this is *not* bumped for folder view: `folder_path` is derived from the
+ * stored URI, so migration 4 backfills it without re-reading any file.
  */
 export const PARSER_VERSION = 1;
 
@@ -147,6 +191,7 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       for (const statement of migration.statements) {
         await db.execAsync(statement);
       }
+      await migration.run?.(db);
     });
     // PRAGMA can't be parameterised, and the value is an integer literal.
     await db.execAsync(`PRAGMA user_version = ${migration.version}`);
