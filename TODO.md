@@ -537,6 +537,16 @@ Android Auto · widgets · playback speed · sleep timer · folder-browsing view
 
 ## Known project debt
 
+- **Fixed (R3 regression): tapping a mid-list track played the first track.**
+  `playQueue` set `orderIndex: 0` unconditionally. With shuffle *off* the play
+  order is the identity permutation, so position 0 is `queue[0]` regardless of
+  which track was tapped — only the shuffled path, where the tapped track is moved
+  to the front, happened to be correct. Affected every list, not just Songs.
+  *Lesson:* the 45 queue assertions all passed because `buildOrder` was correct in
+  isolation; the defect was in untested glue inside `PlayerService`. The fix moved
+  that composition into `buildInitialOrder` in the pure module, and the new
+  assertions were confirmed to fail against the old behaviour before being kept.
+
 - **Audio focus: Instagram plays over our audio.** Observed on device. Headphone
   unplug pauses correctly, so the audio session is wired up right.
   *Investigated, don't redo this:* expo-audio's `AudioModule.kt` requests focus on

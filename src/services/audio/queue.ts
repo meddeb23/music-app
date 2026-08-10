@@ -51,6 +51,32 @@ export function buildOrder(length: number, firstIndex: number, shuffle: boolean)
 }
 
 /**
+ * Builds the play order for a brand-new queue *and* the position to start at.
+ *
+ * Returning both together is deliberate. The two are easy to get inconsistent:
+ * with shuffle off, `order` is the identity permutation, so the starting position
+ * equals the tapped track's own index — but with shuffle on the tapped track is
+ * moved to the front, so the position is 0. Deriving the position by *finding*
+ * the track in `order` is correct either way.
+ *
+ * Getting this wrong is exactly the bug where tapping the tenth song plays the
+ * first one, so it lives here, under test, rather than in the player.
+ */
+export function buildInitialOrder(
+  length: number,
+  startIndex: number,
+  shuffle: boolean,
+): { order: number[]; orderIndex: number } {
+  if (length <= 0) return { order: [], orderIndex: -1 };
+
+  const first = Math.min(Math.max(startIndex, 0), length - 1);
+  const order = buildOrder(length, first, shuffle);
+  const orderIndex = order.indexOf(first);
+
+  return { order, orderIndex: orderIndex < 0 ? 0 : orderIndex };
+}
+
+/**
  * Recomputes `order` when shuffle is toggled, keeping the currently playing track
  * as the current entry so the music doesn't jump.
  *

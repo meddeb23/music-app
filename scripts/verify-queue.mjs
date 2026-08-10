@@ -52,6 +52,47 @@ const seen = new Set();
 for (let trial = 0; trial < 200; trial += 1) seen.add(q.buildOrder(8, 0, true).join(','));
 checkTrue('shuffle produces varied orders', seen.size > 10);
 
+console.log('buildInitialOrder');
+{
+  // The regression this guards: tapping the tenth song must start the tenth song.
+  // Previously the order was built correctly but the starting position was
+  // hard-coded to 0, so with shuffle off every tap played track 1.
+  for (const startIndex of [0, 1, 5, 9]) {
+    const result = q.buildInitialOrder(10, startIndex, false);
+    check(`unshuffled start ${startIndex} keeps position`, result.orderIndex, startIndex);
+    check(
+      `unshuffled start ${startIndex} resolves to the tapped track`,
+      result.order[result.orderIndex],
+      startIndex,
+    );
+  }
+
+  for (const startIndex of [0, 3, 7]) {
+    const result = q.buildInitialOrder(10, startIndex, true);
+    check(`shuffled start ${startIndex} begins at 0`, result.orderIndex, 0);
+    check(
+      `shuffled start ${startIndex} resolves to the tapped track`,
+      result.order[result.orderIndex],
+      startIndex,
+    );
+    checkTrue(
+      `shuffled start ${startIndex} keeps every track`,
+      new Set(result.order).size === 10,
+    );
+  }
+
+  check('clamps a start index past the end', q.buildInitialOrder(3, 99, false), {
+    order: [0, 1, 2],
+    orderIndex: 2,
+  });
+  check('clamps a negative start index', q.buildInitialOrder(3, -5, false), {
+    order: [0, 1, 2],
+    orderIndex: 0,
+  });
+  check('empty queue', q.buildInitialOrder(0, 0, false), { order: [], orderIndex: -1 });
+  check('single track', q.buildInitialOrder(1, 0, true), { order: [0], orderIndex: 0 });
+}
+
 console.log('reorderPreservingCurrent');
 check('shuffle off restores natural position', q.reorderPreservingCurrent(5, 3, false), {
   order: [0, 1, 2, 3, 4],

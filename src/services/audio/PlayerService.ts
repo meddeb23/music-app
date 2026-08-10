@@ -18,7 +18,7 @@ import {
   savePlayback,
 } from './playbackPersistence';
 import {
-  buildOrder,
+  buildInitialOrder,
   insertAfterCurrent,
   moveInOrder,
   nextOrderIndex,
@@ -276,13 +276,14 @@ class PlayerService {
     await this.init();
 
     const shuffle = options.shuffle ?? this.state.shuffleEnabled;
-    const first = Math.min(Math.max(startIndex, 0), tracks.length - 1);
-    const order = buildOrder(tracks.length, first, shuffle);
+    // `buildInitialOrder` derives the starting position by locating the requested
+    // track inside the order, which is correct whether or not it was shuffled.
+    const { order, orderIndex } = buildInitialOrder(tracks.length, startIndex, shuffle);
 
     this.setState({
       queue: tracks,
       order,
-      orderIndex: 0,
+      orderIndex,
       shuffleEnabled: shuffle,
       source: options.source ?? null,
     });
