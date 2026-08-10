@@ -294,6 +294,33 @@ export async function getArtistTracks(name: string): Promise<Track[]> {
   return rows.map(toTrack);
 }
 
+/**
+ * Fetches tracks by id, returned as a map so callers can rebuild their own
+ * ordering. Ids that no longer exist are simply absent — used when restoring a
+ * saved queue whose files may have been deleted.
+ *
+ * Chunked to stay under SQLite's bound-variable limit.
+ */
+export async function getTracksByIds(ids: string[]): Promise<Map<string, Track>> {
+  const found = new Map<string, Track>();
+  if (ids.length === 0) return found;
+
+  const db = await getDatabase();
+  const CHUNK = 500;
+
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = await db.getAllAsync<TrackRow>(
+      `SELECT ${SELECT_COLUMNS} FROM tracks WHERE id IN (${placeholders})`,
+      chunk,
+    );
+    for (const row of rows) found.set(row.id, toTrack(row));
+  }
+
+  return found;
+}
+
 /** Number of tracks currently stored. Cheaper than fetching them all. */
 export async function getTrackCount(): Promise<number> {
   const db = await getDatabase();

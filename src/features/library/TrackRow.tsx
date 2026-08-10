@@ -16,6 +16,8 @@ type TrackRowProps = {
   /** Whether the loaded track is actually playing, for the row's icon. */
   isPlaying: boolean;
   onPress: (track: Track) => void;
+  /** Opens the track's action menu. Omit to disable long-press. */
+  onLongPress?: (track: Track) => void;
   /**
    * Show a track number instead of artwork. Used on album screens, where every
    * row would otherwise repeat the same cover.
@@ -35,6 +37,7 @@ export const TrackRow = memo(function TrackRow({
   isCurrent,
   isPlaying,
   onPress,
+  onLongPress,
   showTrackNumber = false,
 }: TrackRowProps) {
   const theme = useTheme();
@@ -44,6 +47,9 @@ export const TrackRow = memo(function TrackRow({
   return (
     <Pressable
       onPress={() => onPress(track)}
+      onLongPress={onLongPress ? () => onLongPress(track) : undefined}
+      // Long-press opens the action menu; without a delay it fights a quick tap.
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.row,
         isCurrent && styles.rowCurrent,
@@ -51,6 +57,7 @@ export const TrackRow = memo(function TrackRow({
       ]}
       accessibilityRole="button"
       accessibilityLabel={`Play ${track.title} by ${subtitle}`}
+      accessibilityHint={onLongPress ? 'Long press for more options' : undefined}
       accessibilityState={{ selected: isCurrent }}
     >
       {showTrackNumber ? (

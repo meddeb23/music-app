@@ -21,10 +21,10 @@ export function GlobalMiniPlayer() {
   const insets = useSafeAreaInsets();
   const segments = useSegments();
 
-  // The full-screen player already shows every control; a mini player on top of
-  // it would be both redundant and drawn over the modal.
-  const isPlayerScreen = segments.includes('player');
-  if (isPlayerScreen) return null;
+  // The full player and the queue are modals that already own the bottom of the
+  // screen; a mini player would be drawn over them.
+  const isModalScreen = segments.includes('player') || segments.includes('queue');
+  if (isModalScreen) return null;
 
   // Inside the tab group the tab bar occupies the bottom of the screen, so the
   // mini player sits above it. Pushed screens have no tab bar, so it drops to

@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TrackRow } from '../src/features/library/TrackRow';
+import { TrackActionsSheet } from '../src/features/player/TrackActionsSheet';
 import { useIsPlaying, useNowPlayingId } from '../src/features/player/usePlayer';
 import { playerService } from '../src/services/audio/PlayerService';
 import { getArtistTracks } from '../src/services/db/trackRepository';
@@ -29,6 +30,8 @@ export default function ArtistScreen() {
   const name = params.name ?? UNKNOWN_ARTIST;
 
   const [tracks, setTracks] = useState<Track[] | null>(null);
+  /** Track whose long-press menu is open, or null. */
+  const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const currentTrackId = useNowPlayingId();
   const isPlaying = useIsPlaying();
 
@@ -77,18 +80,26 @@ export default function ArtistScreen() {
     return output;
   }, [tracks]);
 
+  const source = `Artist · ${name}`;
+
   const handleTrackPress = useCallback(
     (track: Track) => {
       if (!tracks) return;
       const index = tracks.findIndex((candidate) => candidate.id === track.id);
-      void playerService.playQueue(tracks, index < 0 ? 0 : index);
+      void playerService.playQueue(tracks, index < 0 ? 0 : index, { source });
     },
-    [tracks],
+    [source, tracks],
   );
 
   const playAll = useCallback(() => {
-    if (tracks && tracks.length > 0) void playerService.playQueue(tracks, 0);
-  }, [tracks]);
+    if (tracks && tracks.length > 0) {
+      void playerService.playQueue(tracks, 0, { source, shuffle: false });
+    }
+  }, [source, tracks]);
+
+  const shuffleArtist = useCallback(() => {
+    if (tracks && tracks.length > 0) void playerService.shuffleAll(tracks, source);
+  }, [source, tracks]);
 
   const albumCount = rows.filter((row) => row.kind === 'album').length;
   const artworkUri = tracks?.find((track) => track.artworkUri)?.artworkUri ?? null;
@@ -137,6 +148,7 @@ export default function ArtistScreen() {
                 isCurrent={item.track.id === currentTrackId}
                 isPlaying={isPlaying}
                 onPress={handleTrackPress}
+                onLongPress={setActionTrack}
                 showTrackNumber
               />
             )
@@ -158,19 +170,32 @@ export default function ArtistScreen() {
                 {tracks.length === 1 ? 'track' : 'tracks'}
               </Text>
 
-              <Pressable
-                onPress={playAll}
-                style={({ pressed }) => [styles.playAll, pressed && styles.playAllPressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Play all tracks by ${name}`}
-              >
-                <Ionicons name="play" size={20} color={theme.colors.onPrimary} />
-                <Text style={styles.playAllLabel}>Play all</Text>
-              </Pressable>
+              <View style={styles.actions}>
+                <Pressable
+                  onPress={playAll}
+                  style={({ pressed }) => [styles.playAll, pressed && styles.playAllPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Play all tracks by ${name}`}
+                >
+                  <Ionicons name="play" size={20} color={theme.colors.onPrimary} />
+                  <Text style={styles.playAllLabel}>Play all</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={shuffleArtist}
+                  style={({ pressed }) => [styles.shuffleButton, pressed && styles.playAllPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Shuffle all tracks by ${name}`}
+                >
+                  <Ionicons name="shuffle" size={20} color={theme.colors.onSecondaryContainer} />
+                </Pressable>
+              </View>
             </View>
           }
         />
       )}
+
+      <TrackActionsSheet track={actionTrack} onClose={() => setActionTrack(null)} />
     </View>
   );
 }
@@ -222,13 +247,26 @@ const createStyles = (theme: Theme) =>
       ...theme.typescale.labelMedium,
       color: theme.colors.onSurfaceVariant,
     },
-    playAll: {
+    actions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: theme.spacing.sm,
       marginTop: theme.spacing.md,
+    },
+    shuffleButton: {
+      width: 48,
+      height: 48,
+      borderRadius: theme.shape.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.secondaryContainer,
+    },
+    playAll: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
       paddingVertical: theme.spacing.md,
-      paddingHorizontal: theme.spacing.xxl,
+      paddingHorizontal: theme.spacing.xl,
       borderRadius: theme.shape.full,
       backgroundColor: theme.colors.primary,
       shadowColor: theme.colors.primary,

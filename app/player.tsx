@@ -10,9 +10,14 @@ import {
   useIsBuffering,
   useIsPlaying,
   useNowPlaying,
+  useOrderIndex,
   usePlaybackDuration,
   usePlaybackError,
   usePlaybackPosition,
+  useQueueLength,
+  useQueueSource,
+  useRepeatMode,
+  useShuffleEnabled,
 } from '../src/features/player/usePlayer';
 import { playerService } from '../src/services/audio/PlayerService';
 import { UNKNOWN_ARTIST } from '../src/types/track';
@@ -37,6 +42,11 @@ export default function NowPlayingScreen() {
   const position = usePlaybackPosition();
   const duration = usePlaybackDuration();
   const error = usePlaybackError();
+  const repeatMode = useRepeatMode();
+  const shuffleEnabled = useShuffleEnabled();
+  const queueLength = useQueueLength();
+  const orderIndex = useOrderIndex();
+  const queueSource = useQueueSource();
   const insets = useSafeAreaInsets();
 
   const handleSeek = useCallback((seconds: number) => {
@@ -60,9 +70,25 @@ export default function NowPlayingScreen() {
         >
           <Ionicons name="chevron-down" size={28} color={theme.colors.onSurface} />
         </Pressable>
-        <Text style={styles.topBarLabel}>Now playing</Text>
-        {/* Balances the close button so the label stays centred. */}
-        <View style={styles.iconButton} />
+        <View style={styles.topBarText}>
+          <Text style={styles.topBarLabel}>Now playing</Text>
+          {queueLength > 0 ? (
+            <Text style={styles.topBarSource} numberOfLines={1}>
+              {queueSource ? `${queueSource} · ` : ''}
+              {orderIndex + 1} of {queueLength}
+            </Text>
+          ) : null}
+        </View>
+
+        <Pressable
+          onPress={() => router.push('/queue')}
+          hitSlop={12}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel="Show queue"
+        >
+          <Ionicons name="list" size={24} color={theme.colors.onSurface} />
+        </Pressable>
       </View>
 
       {!track ? (
@@ -145,6 +171,55 @@ export default function NowPlayingScreen() {
             </Pressable>
           </View>
 
+          {/* Shuffle and repeat sit below the transport, as M3 secondary actions. */}
+          <View style={styles.modeRow}>
+            <Pressable
+              onPress={() => playerService.toggleShuffle()}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.modeButton,
+                shuffleEnabled && styles.modeButtonActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={shuffleEnabled ? 'Shuffle on' : 'Shuffle off'}
+              accessibilityState={{ selected: shuffleEnabled }}
+            >
+              <Ionicons
+                name="shuffle"
+                size={20}
+                color={shuffleEnabled ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={() => playerService.cycleRepeatMode()}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.modeButton,
+                repeatMode !== 'off' && styles.modeButtonActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                repeatMode === 'off'
+                  ? 'Repeat off'
+                  : repeatMode === 'all'
+                    ? 'Repeat all'
+                    : 'Repeat one'
+              }
+              accessibilityState={{ selected: repeatMode !== 'off' }}
+            >
+              <Ionicons
+                // `repeat-one` isn't in the icon set, so the count rides alongside.
+                name="repeat"
+                size={20}
+                color={repeatMode !== 'off' ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
+              />
+              {repeatMode === 'one' ? <Text style={styles.repeatOneBadge}>1</Text> : null}
+            </Pressable>
+          </View>
+
           <Text style={styles.status}>
             {error ? `Playback error: ${error}` : isBuffering ? 'Buffering…' : ''}
           </Text>
@@ -166,15 +241,53 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       justifyContent: 'space-between',
     },
+    topBarText: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 1,
+    },
     topBarLabel: {
       ...theme.typescale.labelMedium,
       color: theme.colors.onSurfaceVariant,
       textTransform: 'uppercase',
       letterSpacing: 1.4,
     },
+    topBarSource: {
+      ...theme.typescale.labelSmall,
+      color: theme.colors.onSurfaceFaint,
+    },
     iconButton: {
-      width: 32,
-      alignItems: 'flex-start',
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.xl,
+    },
+    modeButton: {
+      width: 44,
+      height: 44,
+      borderRadius: theme.shape.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surfaceContainer,
+    },
+    modeButtonActive: {
+      backgroundColor: theme.colors.primary,
+    },
+    repeatOneBadge: {
+      position: 'absolute',
+      // Sits in the lower-right of the icon, where Material puts the "1".
+      right: 8,
+      bottom: 6,
+      ...theme.typescale.labelSmall,
+      fontSize: 9,
+      lineHeight: 10,
+      fontWeight: '700',
+      color: theme.colors.onPrimary,
     },
     body: {
       flex: 1,

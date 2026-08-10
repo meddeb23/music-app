@@ -1,6 +1,6 @@
 {
   "name": "music-app",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -37,7 +37,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "verify:parsers": "tsc src/services/metadata/binary.ts src/services/metadata/id3.ts src/services/metadata/vorbis.ts src/services/metadata/mp4.ts --ignoreConfig --outDir .tmp/meta --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-parsers.mjs .tmp/meta"
+    "verify:parsers": "tsc src/services/metadata/binary.ts src/services/metadata/id3.ts src/services/metadata/vorbis.ts src/services/metadata/mp4.ts --ignoreConfig --outDir .tmp/meta --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-parsers.mjs .tmp/meta",
+    "verify:queue": "tsc src/services/audio/queue.ts --ignoreConfig --outDir .tmp/queue --module commonjs --target es2022 --skipLibCheck --strict && node scripts/verify-queue.mjs .tmp/queue",
+    "verify": "npm run verify:parsers && npm run verify:queue"
   },
   "private": true
 }

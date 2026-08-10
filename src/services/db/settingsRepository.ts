@@ -11,6 +11,8 @@ import { getDatabase } from './database';
 /** Known keys, centralised so they can't drift between call sites. */
 export const SETTINGS_KEYS = {
   paletteId: 'theme.paletteId',
+  /** Serialised queue, position, and playback modes. See `playbackPersistence`. */
+  playbackState: 'playback.state',
 } as const;
 
 export async function readSetting(key: string): Promise<string | null> {

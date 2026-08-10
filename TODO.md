@@ -17,9 +17,9 @@ set of player controls.
 | --- | --- | --- |
 | **R1 — v0.1** | Playable skeleton | …open the app, see your songs, and play them with working controls |
 | **R2 — v0.2** | Real metadata & library | …see proper titles, artists, albums and album art; browse by album/artist |
-| **R3 — v0.3** | Queue & playback modes | …shuffle, repeat, and manage what plays next |
-| **R4 — v0.4** | Playlists | …build, edit, and play your own playlists |
-| **R5 — v0.5** | Search | …find any song, artist, album, or playlist instantly |
+| **R3 — v0.4** | Queue & playback modes | …shuffle, repeat, and manage what plays next |
+| **R4 — v0.5** | Playlists | …build, edit, and play your own playlists |
+| **R5 — v0.6** | Search | …find any song, artist, album, or playlist instantly |
 | **R6 — v1.0** | Polish & ship | …install a signed build that's been through a real QA pass |
 
 ### Runtime: a development build is required — settled on device
@@ -281,29 +281,68 @@ Unplanned, added after R2 device testing.
 
 ---
 
-# R3 — v0.3 · Queue & playback modes
+# R3 — v0.4 · Queue & playback modes
 
 **Goal:** full control over what plays next, and the app remembers where you were.
 
-- [ ] Queue model: current index, ordered list, source context ("album X", "playlist Y")
-- [ ] Repeat modes: off → repeat-all → repeat-one (replaces R1's stop-at-end behaviour)
-- [ ] Shuffle with a stable shuffled order (not re-rolled every track)
-- [ ] Add to queue / play next
-- [ ] Up-Next screen: reorderable, removable
-- [ ] Explicit stop / clear queue
-- [ ] "Play all" / "Shuffle all" entry points on every list
-- [ ] Track long-press context menu: play next, add to queue, view album/artist, details
-- [ ] Preload the next track with `preload()` for a near-gapless transition
-- [ ] Restore last track + position + queue on launch
-- [ ] Persist repeat / shuffle preferences
+**Status: code complete, unverified on hardware.** Pure JS — no rebuild needed,
+`expo start --dev-client` picks it up.
+
+### Queue model
+- [x] Split `queue` (natural order) from `order` (indices into it, in play order),
+      with position tracked as an index into `order`. Toggling shuffle then becomes
+      rebuilding one array instead of mutating the queue
+- [x] All arithmetic extracted to `queue.ts` as pure functions — no player, no
+      device, fully testable
+- [x] Source context shown in the player and queue ("Album · Mezzanine")
+- [x] **45 assertions** via `npm run verify:queue`, including the shuffle-toggle
+      round trip and every off-by-one around remove/move
+
+### Modes
+- [x] Repeat off → all → one, replacing R1's stop-at-end
+- [x] Shuffle with a stable Fisher-Yates order generated once — not re-rolled per
+      track. The tapped track leads; the shuffle applies behind it
+- [x] Toggling either mid-playback keeps the current track current
+- [x] Repeat-one replays on auto-advance but does **not** trap a manual skip
+
+### Queue editing
+- [x] Add to queue / play next
+- [x] Up Next screen: jump, remove, reorder, clear
+- [x] Removing the playing track loads what slid into its place, preserving
+      play/pause state
+- [ ] Drag-to-reorder — needs `reanimated` + `gesture-handler`, both native modules.
+      Explicit move-up/down controls instead, so R3 stays rebuild-free
+
+### Entry points
+- [x] Shuffle-all on Songs, Album detail, and Artist detail
+- [x] Explicit "Play" ignores shuffle and starts at the top, which is what the
+      button implies
+- [x] Track long-press menu: play next, add to queue, go to album, go to artist,
+      plus duration / year / genre
+
+### Session restore
+- [x] Queue, order, position, repeat, and shuffle restored on launch — **paused**,
+      since reopening an app shouldn't start making noise
+- [x] Only track ids are stored; the library stays the source of truth
+- [x] Deleted tracks are dropped and `order` remapped onto the survivors, rather
+      than discarding the whole queue over one missing file
+- [x] Position writes throttled to 5s plus every transition, so twice-a-second
+      status ticks don't hammer SQLite
+
+### Near-gapless
+- [x] `preload()` the next track, recomputed on every queue or mode change
+- [x] Exactly one track ahead, released when it changes
 
 ### R3 exit criteria
-- [ ] Shuffle covers every track once before repeating
-- [ ] Kill the app mid-song → reopen → same track, same position, same queue
+- [x] Typecheck, lint, 124 logic assertions (79 parser + 45 queue), Android bundle
+- [ ] ⏳ Shuffle covers every track once before repeating
+- [ ] ⏳ Kill the app mid-song → reopen → same track, position, and queue
+- [ ] ⏳ Repeat-one loops; manual next still escapes it
+- [ ] ⏳ Track transitions sound near-gapless
 
 ---
 
-# R4 — v0.4 · Playlists
+# R4 — v0.5 · Playlists
 
 - [ ] Schema: `playlists`, `playlist_tracks`, `play_stats`
 - [ ] Create playlist (name, optional description)
@@ -324,7 +363,7 @@ Unplanned, added after R2 device testing.
 
 ---
 
-# R5 — v0.5 · Search
+# R5 — v0.6 · Search
 
 - [ ] Search bar with debounced input
 - [ ] Match across track title, artist, album, playlist name

@@ -15,6 +15,7 @@ import { useLibrary } from '../../src/features/library/LibraryProvider';
 import { LibraryStateView } from '../../src/features/library/LibraryStateView';
 import { SortMenu, sortLabel } from '../../src/features/library/SortMenu';
 import { TrackRow } from '../../src/features/library/TrackRow';
+import { TrackActionsSheet } from '../../src/features/player/TrackActionsSheet';
 import { useIsPlaying, useNowPlayingId } from '../../src/features/player/usePlayer';
 import { playerService } from '../../src/services/audio/PlayerService';
 import type { Track } from '../../src/types/track';
@@ -35,6 +36,8 @@ export default function SongsScreen() {
   const currentTrackId = useNowPlayingId();
   const isPlaying = useIsPlaying();
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
+  /** Track whose long-press menu is open, or null. */
+  const [actionTrack, setActionTrack] = useState<Track | null>(null);
 
   const hasContent = status === 'ready' && tracks.length > 0;
 
@@ -50,6 +53,10 @@ export default function SongsScreen() {
     [tracks],
   );
 
+  const shuffleAll = useCallback(() => {
+    void playerService.shuffleAll(tracks, 'All songs');
+  }, [tracks]);
+
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<Track>) => (
       <TrackRow
@@ -57,6 +64,7 @@ export default function SongsScreen() {
         isCurrent={item.id === currentTrackId}
         isPlaying={isPlaying}
         onPress={handleTrackPress}
+        onLongPress={setActionTrack}
       />
     ),
     [currentTrackId, handleTrackPress, isPlaying],
@@ -69,15 +77,26 @@ export default function SongsScreen() {
         subtitle={hasContent ? `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}` : null}
         action={
           hasContent ? (
-            <Pressable
-              onPress={() => setSortMenuVisible(true)}
-              style={({ pressed }) => [styles.sortChip, pressed && styles.sortChipPressed]}
-              accessibilityRole="button"
-              accessibilityLabel={`Sort by ${sortLabel(sort)}. Change sort order.`}
-            >
-              <Ionicons name="swap-vertical" size={16} color={theme.colors.onSecondaryContainer} />
-              <Text style={styles.sortLabel}>{sortLabel(sort)}</Text>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={shuffleAll}
+                style={({ pressed }) => [styles.shuffleButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Shuffle all songs"
+              >
+                <Ionicons name="shuffle" size={20} color={theme.colors.onPrimary} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => setSortMenuVisible(true)}
+                style={({ pressed }) => [styles.sortChip, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Sort by ${sortLabel(sort)}. Change sort order.`}
+              >
+                <Ionicons name="swap-vertical" size={16} color={theme.colors.onSecondaryContainer} />
+                <Text style={styles.sortLabel}>{sortLabel(sort)}</Text>
+              </Pressable>
+            </View>
           ) : null
         }
       />
@@ -117,6 +136,8 @@ export default function SongsScreen() {
         onSelect={setSort}
         onClose={() => setSortMenuVisible(false)}
       />
+
+      <TrackActionsSheet track={actionTrack} onClose={() => setActionTrack(null)} />
     </View>
   );
 }
@@ -138,6 +159,25 @@ const createStyles = (theme: Theme) =>
     content: {
       flex: 1,
     },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+    },
+    /** M3 filled icon button, with the accent glow used elsewhere. */
+    shuffleButton: {
+      width: 44,
+      height: 44,
+      borderRadius: theme.shape.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.primary,
+      shadowColor: theme.colors.primary,
+      shadowOpacity: 0.4,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 6,
+    },
     /** M3 assist chip. */
     sortChip: {
       flexDirection: 'row',
@@ -148,7 +188,7 @@ const createStyles = (theme: Theme) =>
       borderRadius: theme.shape.full,
       backgroundColor: theme.colors.secondaryContainer,
     },
-    sortChipPressed: {
+    pressed: {
       opacity: 0.7,
     },
     sortLabel: {

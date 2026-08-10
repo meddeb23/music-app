@@ -9,10 +9,12 @@ import { playerService } from '../src/services/audio/PlayerService';
 import { ThemeProvider, useTheme } from '../src/ui/theme';
 
 export default function RootLayout() {
-  // Configure the audio session and claim lock-screen controls up front, so the
-  // first tap on a track starts playing instead of waiting on setup.
   useEffect(() => {
-    void playerService.init();
+    // Configure the audio session and claim lock-screen controls up front, so the
+    // first tap on a track starts playing instead of waiting on setup. Then reload
+    // the previous queue and position — paused, since reopening an app shouldn't
+    // start making noise.
+    void playerService.init().then(() => playerService.restoreSession());
   }, []);
 
   return (
@@ -48,6 +50,10 @@ function AppShell() {
         <Stack.Screen name="artist" />
         <Stack.Screen
           name="player"
+          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+        />
+        <Stack.Screen
+          name="queue"
           options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
         />
       </Stack>
